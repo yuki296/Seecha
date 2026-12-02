@@ -325,7 +325,7 @@ public final class ChatProviders {
                         Map.of("type", "array", "items", stage, "minItems", 3, "maxItems", 3)));
         // Gemini에 프롬프트를 보내고, 바깥 응답 JSON에서 생성된 텍스트를 꺼낸다.
         var response = post("https://generativelanguage.googleapis.com/v1beta/models/" + GEMINI_MODEL + ":generateContent",
-                "x-goog-api-key", GEMINI_KEY, Duration.ofSeconds(30),
+                "x-goog-api-key", GEMINI_KEY, Duration.ofSeconds(60),
                 Map.of("contents", List.of(Map.of("parts", List.of(Map.of("text", prompt)))),
                         "generationConfig", Map.of("responseMimeType", "application/json", "responseJsonSchema", schema)));
         var parts = response.getAsJsonArray("candidates").get(0).getAsJsonObject()
