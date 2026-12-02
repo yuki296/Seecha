@@ -46,9 +46,9 @@
     </dependencies>
     <build>
         <finalName>seecha</finalName>
-        <sourceDirectory>backend/src/main/java</sourceDirectory>
+        <sourceDirectory>backend/java</sourceDirectory>
         <resources>
-            <resource><directory>backend/src/main/resources</directory></resource>
+            <resource><directory>backend/resources</directory></resource>
         </resources>
         <plugins>
             <plugin>
@@ -71,7 +71,7 @@
                 <artifactId>maven-war-plugin</artifactId>
                 <version>3.4.0</version>
                 <configuration>
-                    <warSourceDirectory>frontend/src/main/webapp</warSourceDirectory>
+                    <warSourceDirectory>frontend/webapp</warSourceDirectory>
                 </configuration>
             </plugin>
         </plugins>
