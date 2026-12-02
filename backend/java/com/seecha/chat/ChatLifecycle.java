@@ -25,6 +25,7 @@ public final class ChatLifecycle implements ServletContextListener {
         if (publicOrigin != null && !publicOrigin.isBlank()) {
             event.getServletContext().getSessionCookieConfig().setSecure(true);
         }
+        // 외부 API 응답을 기다리는 동안에도 대기실과 채팅방의 정리 작업은 계속 실행한다.
         housekeeping = Executors.newSingleThreadScheduledExecutor();
         housekeeping.scheduleWithFixedDelay(() -> MatchQueue.INSTANCE.tick(System.currentTimeMillis()),
                 0, 5, TimeUnit.SECONDS);
@@ -50,6 +51,7 @@ public final class ChatLifecycle implements ServletContextListener {
             topics.save(topic.category(), topic.story());
             MatchQueue.INSTANCE.useTopics(topics.recent());
         } catch (IOException | SQLException | RuntimeException exception) {
+            // 새 주제를 갱신하지 못하면 시작할 때 읽어 둔 수동 주제로 전환한다.
             MatchQueue.INSTANCE.useManualTopics(manualTopics);
             event.getServletContext().log("Could not refresh chat topics: " + exception.getClass().getSimpleName());
         } catch (InterruptedException exception) {

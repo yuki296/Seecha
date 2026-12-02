@@ -41,6 +41,7 @@ public final class MatchQueue {
         topicCursor = 0;
     }
 
+    // 참여 가능한 방을 비교하고, 기존 참여자와의 평균 차이 점수가 가장 높은 방을 선택한다.
     public synchronized Snapshot join(long memberId, Profile profile, String nickname, long now) {
         Snapshot current = status(memberId, now);
         if (!current.state().equals("idle")) {
@@ -66,6 +67,7 @@ public final class MatchQueue {
             groups.add(best);
         }
         var joiningMember = new Member(profile, nickname, now);
+        // 중도 입장자는 입장 이후 메시지와 입장 시점부터 공개된 보조 질문을 볼 수 있다.
         joiningMember.visibleFrom = best.nextMessage;
         joiningMember.firstVisibleQuestion = Math.max(1, best.questionIndex);
         best.members.put(memberId, joiningMember);
@@ -128,6 +130,7 @@ public final class MatchQueue {
             var closed = ended.get(memberId);
             return closed == null ? null : Room.closed(closed.notice());
         }
+        // 조회 요청으로 접속 상태를 갱신하고, 이 사용자에게 보이는 범위만 응답에 담는다.
         Member member = group.members.get(memberId);
         member.lastSeen = now;
         List<RevealedQuestion> questions = new ArrayList<>();
@@ -159,6 +162,7 @@ public final class MatchQueue {
     }
 
     public synchronized SendResult send(long memberId, String text, long roomKey, UUID requestId, long now) {
+        // 외부 검사 중 방 상태가 바뀔 수 있으므로 메시지를 저장하기 직전에 다시 확인한다.
         SendResult result = checkSend(memberId, roomKey, requestId, now);
         if (result != SendResult.NEW) {
             return result;
@@ -178,6 +182,7 @@ public final class MatchQueue {
                 || (!ending && group.questionIndex >= 3)) {
             return;
         }
+        // 보조 질문 공개와 조기 종료의 동의는 각각 사용자별로 기록한다.
         var votes = ending ? group.endVotes : group.questionVotes;
         if (!agree) {
             if (!votes.isEmpty()) {
@@ -240,6 +245,7 @@ public final class MatchQueue {
         group.messages.add(new Message(group.nextMessage++, nickname, text, now));
     }
 
+    // 대기 마감, 접속 끊김, 대화 시간 만료를 서버 시간으로 처리한다.
     private void advance(long now) {
         ended.values().removeIf(room -> now - room.endedAt() >= ROOM_MS);
         groups.removeIf(group -> {
@@ -296,8 +302,10 @@ public final class MatchQueue {
                 ready, remaining, group.members.get(memberId).ready, group.revision, participants);
     }
 
+    // 성장 지역·생활 단계·분야의 차이는 2점, 나이대·MBTI의 차이는 1점이다.
     private static int difference(Profile a, Profile b) {
-        return different(a.ageGroup(), b.ageGroup()) + different(a.mbti(), b.mbti())
+        return different(a.ageGroup(), b.ageGroup())
+                + different(a.mbti(), b.mbti())
                 + 2 * different(a.childhoodRegion(), b.childhoodRegion())
                 + 2 * different(a.lifeStage(), b.lifeStage()) + 2 * different(a.field(), b.field());
     }

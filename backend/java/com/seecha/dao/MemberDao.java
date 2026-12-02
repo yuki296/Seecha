@@ -28,6 +28,7 @@ public final class MemberDao {
         return DriverManager.getConnection(url, user, password);
     }
 
+    // 계정과 프로필을 한 트랜잭션으로 저장해 가입이 중간에 끊기면 둘 다 되돌린다.
     public RegistrationResult create(String username, String passwordHash, String nickname, Profile profile) throws SQLException {
         String sql = "INSERT INTO members (username, password_hash, nickname, adult_confirmed) VALUES (?, ?, ?, TRUE)";
         try (var connection = connect()) {

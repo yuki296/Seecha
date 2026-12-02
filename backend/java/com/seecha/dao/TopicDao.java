@@ -68,6 +68,7 @@ public final class TopicDao {
         }
     }
 
+    // 생성된 첫 단계와 세 보조 단계의 제목·상황·질문을 함께 저장한다.
     public void save(String category, TopicStory topic) throws SQLException {
         String sql = """
                 INSERT INTO chat_topics (category, scenario, question_one, question_two, question_three,

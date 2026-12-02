@@ -14,6 +14,7 @@ let busy = false;
 let requestNumber = 0;
 let lastParticipantState = "";
 
+// 서버에서 받은 매칭 상태를 기준으로 참여자 목록, 준비 버튼, 타이머를 갱신한다.
 function render(state) {
     snapshot = state;
     const waiting = state.state === "waiting";

@@ -24,6 +24,7 @@ let pendingMessage;
 
 const viewport = window.visualViewport;
 
+// 모바일 키보드가 열리면 실제로 보이는 화면 높이에 맞춰 채팅과 입력창을 배치한다.
 function fitChatToViewport() {
     if (!viewport || Math.abs(viewport.scale - 1) >= .01) return;
     const messages = document.getElementById("messages");
@@ -39,6 +40,7 @@ window.addEventListener("resize", fitChatToViewport);
 window.addEventListener("pageshow", fitChatToViewport);
 fitChatToViewport();
 
+// 서버가 이미 공개한 단계 사이를 이동한다. 새 단계 공개는 서버의 투표 결과를 따른다.
 function renderStory(move = 0) {
     const story = panelBody.querySelector("[data-story]");
     if (!story) return;
@@ -113,6 +115,7 @@ function showConnection(message) {
     connection.hidden = !message;
 }
 
+// 채팅과 방 상태를 주기적으로 조회한다. 강제 갱신은 전송 직후 새 상태를 가져올 때 사용한다.
 async function refresh(force = false) {
     if (pending || (busy && !force)) return;
     pending = true;

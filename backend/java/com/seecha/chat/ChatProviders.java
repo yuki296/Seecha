@@ -323,6 +323,7 @@ public final class ChatProviders {
         var schema = Map.of("type", "object", "required", List.of("stageTitle", "scenario", "mainQuestion", "questions"),
                 "properties", Map.of("stageTitle", string, "scenario", string, "mainQuestion", string, "questions",
                         Map.of("type", "array", "items", stage, "minItems", 3, "maxItems", 3)));
+        // Gemini에 프롬프트를 보내고, 바깥 응답 JSON에서 생성된 텍스트를 꺼낸다.
         var response = post("https://generativelanguage.googleapis.com/v1beta/models/" + GEMINI_MODEL + ":generateContent",
                 "x-goog-api-key", GEMINI_KEY, Duration.ofSeconds(30),
                 Map.of("contents", List.of(Map.of("parts", List.of(Map.of("text", prompt)))),
@@ -336,9 +337,11 @@ public final class ChatProviders {
                 generated.append(object.get("text").getAsString());
             }
         }
+        // 생성된 텍스트에 들어 있는 스토리 JSON을 다시 읽고 검증한다.
         return parseStory(category, JsonParser.parseString(generated.toString()).getAsJsonObject());
     }
 
+    // 첫 단계와 보조 단계 세 개가 저장 가능한 형식인지 확인한다.
     static Topic parseStory(String category, JsonObject result) throws IOException {
         var items = result.get("questions");
         if (items == null || !items.isJsonArray() || items.getAsJsonArray().size() != 3) {

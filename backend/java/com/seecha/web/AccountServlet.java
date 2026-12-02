@@ -129,6 +129,7 @@ public final class AccountServlet extends HttpServlet {
             return;
         }
         String destination = profiles.find(account.id()) == null ? "/profile" : "/mypage";
+        // 로그인에 성공하면 인증 전에 발급된 세션 ID를 교체한다.
         request.changeSessionId();
         session.setAttribute(TOKEN, UUID.randomUUID().toString());
         session.setAttribute("memberId", account.id());
