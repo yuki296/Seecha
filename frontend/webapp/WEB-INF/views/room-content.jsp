@@ -17,9 +17,9 @@
             <div class="d-flex justify-content-between align-items-center mb-2">
                 <strong><c:out value="${room.step}"/>/4</strong>
                 <button type="button" class="btn btn-link p-0 text-reset" data-panel="people">참여자 <c:out value="${room.participants.size()}"/> / <c:out value="${roomCapacity}"/>명</button>
-                <span>남은 시간 <c:out value="${remainingLabel}"/></span>
+                <span>남은 시간 <span id="room-countdown" data-seconds="${remainingSeconds}"><c:out value="${remainingLabel}"/></span></span>
             </div>
-            <c:if test="${showEndingSoon}"><p class="small mb-2">대화 종료까지 5분 이하 남았어요.</p></c:if>
+            <p id="room-ending-soon" class="small mb-2"<c:if test="${remainingSeconds gt 300}"> hidden</c:if>>대화 종료까지 5분 이하 남았어요.</p>
             <button type="button" class="current-question" data-panel="topic" aria-label="메인 질문과 현재 질문 보기">
                 <span class="question-notice-preview"><c:out value="${room.mainQuestion}"/></span>
                 <span aria-hidden="true">›</span>

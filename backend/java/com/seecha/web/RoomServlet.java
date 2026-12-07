@@ -69,7 +69,7 @@ public final class RoomServlet extends HttpServlet {
                     }).toList()), Map.entry("questionVotes", room.questionVotes()),
                     Map.entry("questionVoted", room.questionVoted()), Map.entry("endVotes", room.endVotes()),
                     Map.entry("endVoted", room.endVoted())));
-            request.setAttribute("showEndingSoon", room.remainingSeconds() <= 300);
+            request.setAttribute("remainingSeconds", room.remainingSeconds());
             request.setAttribute("remainingLabel", String.format(Locale.ROOT, "%02d:%02d",
                     room.remainingSeconds() / 60, room.remainingSeconds() % 60));
             request.setAttribute("chatMessages", room.messages().stream().map(message -> Map.of(

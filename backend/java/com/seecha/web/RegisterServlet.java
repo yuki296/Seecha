@@ -16,16 +16,15 @@ import org.mindrot.jbcrypt.BCrypt;
 public final class RegisterServlet extends HttpServlet {
     private static final String VIEW = "/WEB-INF/views/register.jsp";
     private static final String TOKEN = "registrationToken";
-    private static final String COMPLETE = "registrationComplete";
     private final MemberDao members = new MemberDao();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         var session = request.getSession();
-        if (Boolean.TRUE.equals(session.getAttribute(COMPLETE))) {
-            session.removeAttribute(COMPLETE);
-            request.setAttribute("complete", true);
+        if (session.getAttribute("memberId") != null) {
+            AccountServlet.redirect(request, response, "/");
+            return;
         }
         if (session.getAttribute(TOKEN) == null) {
             session.setAttribute(TOKEN, UUID.randomUUID().toString());
@@ -38,6 +37,10 @@ public final class RegisterServlet extends HttpServlet {
             throws ServletException, IOException {
         request.setCharacterEncoding(StandardCharsets.UTF_8.name());
         var session = request.getSession(false);
+        if (session != null && session.getAttribute("memberId") != null) {
+            AccountServlet.redirect(request, response, "/");
+            return;
+        }
         if (session == null || session.getAttribute(TOKEN) == null
                 || !session.getAttribute(TOKEN).equals(request.getParameter("token"))) {
             response.setStatus(HttpServletResponse.SC_SEE_OTHER);
@@ -85,11 +88,12 @@ public final class RegisterServlet extends HttpServlet {
             return;
         }
 
+        MemberDao.Registration registration;
         try {
-            var result = members.create(username, BCrypt.hashpw(password, BCrypt.gensalt(12)), nickname,
+            registration = members.create(username, BCrypt.hashpw(password, BCrypt.gensalt(12)), nickname,
                     ProfileForm.forStorage(profile));
-            if (result != MemberDao.RegistrationResult.CREATED) {
-                String message = result == MemberDao.RegistrationResult.NICKNAME_TAKEN
+            if (registration.result() != MemberDao.RegistrationResult.CREATED) {
+                String message = registration.result() == MemberDao.RegistrationResult.NICKNAME_TAKEN
                         ? Nickname.TAKEN : "이미 사용 중인 아이디예요.";
                 reject(request, response, 409, message);
                 return;
@@ -101,9 +105,8 @@ public final class RegisterServlet extends HttpServlet {
         }
 
         session.removeAttribute(TOKEN);
-        session.setAttribute(COMPLETE, true);
-        response.setStatus(HttpServletResponse.SC_SEE_OTHER);
-        response.setHeader("Location", response.encodeRedirectURL(request.getContextPath() + "/auth/register"));
+        AccountServlet.establishLogin(request, session, registration.memberId(), username, nickname);
+        AccountServlet.redirect(request, response, "/");
     }
 
     private void reject(HttpServletRequest request, HttpServletResponse response, int status, String message)

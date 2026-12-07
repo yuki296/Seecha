@@ -29,7 +29,7 @@ public final class MemberDao {
     }
 
     // 계정과 프로필을 한 트랜잭션으로 저장해 가입이 중간에 끊기면 둘 다 되돌린다.
-    public RegistrationResult create(String username, String passwordHash, String nickname, Profile profile) throws SQLException {
+    public Registration create(String username, String passwordHash, String nickname, Profile profile) throws SQLException {
         String sql = "INSERT INTO members (username, password_hash, nickname, adult_confirmed) VALUES (?, ?, ?, TRUE)";
         try (var connection = connect()) {
             connection.setAutoCommit(false);
@@ -42,18 +42,21 @@ public final class MemberDao {
                 } catch (SQLIntegrityConstraintViolationException exception) {
                     if (exception.getErrorCode() == 1062) {
                         connection.rollback();
-                        return duplicateNickname(exception) ? RegistrationResult.NICKNAME_TAKEN : RegistrationResult.USERNAME_TAKEN;
+                        return new Registration(duplicateNickname(exception)
+                                ? RegistrationResult.NICKNAME_TAKEN : RegistrationResult.USERNAME_TAKEN, 0);
                     }
                     throw exception;
                 }
+                long memberId;
                 try (var keys = statement.getGeneratedKeys()) {
                     if (!keys.next()) {
                         throw new SQLException("Missing member ID after insert");
                     }
-                    ProfileDao.save(connection, keys.getLong(1), profile);
+                    memberId = keys.getLong(1);
+                    ProfileDao.save(connection, memberId, profile);
                 }
                 connection.commit();
-                return RegistrationResult.CREATED;
+                return new Registration(RegistrationResult.CREATED, memberId);
             } catch (SQLException exception) {
                 try {
                     connection.rollback();
@@ -103,6 +106,8 @@ public final class MemberDao {
     private static boolean duplicateNickname(SQLException exception) {
         return exception.getErrorCode() == 1062 && exception.getMessage().contains("uq_members_nickname");
     }
+
+    public record Registration(RegistrationResult result, long memberId) {}
 
     public enum RegistrationResult { CREATED, USERNAME_TAKEN, NICKNAME_TAKEN }
 

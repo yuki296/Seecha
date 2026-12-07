@@ -2,6 +2,7 @@ package com.seecha.chat;
 
 import com.seecha.dao.TopicDao;
 import com.seecha.match.MatchQueue;
+import com.seecha.web.RoomUpdates;
 import jakarta.servlet.ServletContextEvent;
 import jakarta.servlet.ServletContextListener;
 import jakarta.servlet.annotation.WebListener;
@@ -29,6 +30,7 @@ public final class ChatLifecycle implements ServletContextListener {
         housekeeping = Executors.newSingleThreadScheduledExecutor();
         housekeeping.scheduleWithFixedDelay(() -> MatchQueue.INSTANCE.tick(System.currentTimeMillis()),
                 0, 5, TimeUnit.SECONDS);
+        housekeeping.scheduleWithFixedDelay(RoomUpdates::publish, 0, 250, TimeUnit.MILLISECONDS);
         topicWorker = Executors.newSingleThreadScheduledExecutor();
         topicWorker.execute(() -> loadManualTopics(event));
         if (ChatProviders.generationEnabled()) {
@@ -62,6 +64,7 @@ public final class ChatLifecycle implements ServletContextListener {
     @Override
     public void contextDestroyed(ServletContextEvent event) {
         housekeeping.shutdownNow();
+        RoomUpdates.closeAll();
         topicWorker.shutdownNow();
     }
 }

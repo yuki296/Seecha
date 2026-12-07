@@ -321,3 +321,53 @@ body {
 .developer-story-content > :last-child {
     margin-bottom: 0;
 }
+
+
+.home-account {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: .8rem;
+}
+
+.home-profile-link {
+    max-width: 100%;
+    border-radius: 999px;
+    padding-inline: 1rem;
+    overflow-wrap: anywhere;
+}
+
+.profile-card-heading {
+    border-radius: 1rem;
+    background: #f2ebfa;
+    padding: 1rem 1.15rem;
+}
+
+.profile-card-heading p {
+    color: var(--seecha-muted);
+    margin-bottom: .35rem;
+}
+
+.profile-card-heading h1 {
+    margin: 0;
+    font-size: clamp(1.65rem, 6vw, 2.2rem);
+    overflow-wrap: anywhere;
+}
+
+.profile-nickname summary {
+    width: fit-content;
+    color: var(--seecha-accent);
+    cursor: pointer;
+}
+
+.profile-card-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: .7rem 1rem;
+    border-top: 1px solid var(--seecha-line);
+    padding-block: .9rem;
+}
+
+.profile-card-fields dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}

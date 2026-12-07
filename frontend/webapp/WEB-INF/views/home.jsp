@@ -13,6 +13,14 @@
 </head>
 <body>
     <main class="home-shell">
+        <c:url var="myPageUrl" value="/mypage"/>
+        <c:if test="${not empty sessionScope.memberId}">
+            <nav class="home-account" aria-label="내 계정">
+                <a class="btn btn-outline-dark home-profile-link" href="<c:out value='${myPageUrl}'/>">
+                    <c:out value="${empty homeNickname ? '내 프로필' : homeNickname}"/>
+                </a>
+            </nav>
+        </c:if>
         <section class="home-hero" aria-labelledby="home-title">
             <div class="home-hero-copy">
                 <p class="home-brand">시차 <span>seecha</span></p>
@@ -22,7 +30,6 @@
                     <c:url var="registerUrl" value="/auth/register"/>
                     <c:url var="loginUrl" value="/auth/login"/>
                     <c:url var="matchUrl" value="/match"/>
-                    <c:url var="myPageUrl" value="/mypage"/>
                     <c:choose>
                         <c:when test="${empty sessionScope.memberId}">
                             <a class="btn btn-dark" href="<c:out value='${loginUrl}'/>">로그인</a>
@@ -30,7 +37,6 @@
                         </c:when>
                         <c:otherwise>
                             <a class="btn btn-dark" href="<c:out value='${matchUrl}'/>">매칭 시작</a>
-                            <a class="btn btn-outline-dark" href="<c:out value='${myPageUrl}'/>">마이페이지</a>
                         </c:otherwise>
                     </c:choose>
                 </div>

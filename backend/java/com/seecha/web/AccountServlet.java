@@ -33,7 +33,7 @@ public final class AccountServlet extends HttpServlet {
             if (memberId == null) {
                 view(request, response, "login");
             } else {
-                redirect(request, response, "/mypage");
+                redirect(request, response, "/");
             }
             return;
         }
@@ -112,7 +112,7 @@ public final class AccountServlet extends HttpServlet {
         String username = request.getParameter("username");
         String password = request.getParameter("password");
         if (session.getAttribute("memberId") != null) {
-            redirect(request, response, "/mypage");
+            redirect(request, response, "/");
             return;
         }
         request.setAttribute("username", username);
@@ -128,13 +128,20 @@ public final class AccountServlet extends HttpServlet {
             invalidLogin(request, response);
             return;
         }
-        String destination = profiles.find(account.id()) == null ? "/profile" : "/mypage";
-        // 로그인에 성공하면 인증 전에 발급된 세션 ID를 교체한다.
+        String destination = profiles.find(account.id()) == null ? "/profile" : "/";
+        String nickname = members.nickname(account.id());
+        establishLogin(request, session, account.id(), account.username(), nickname);
+        redirect(request, response, destination);
+    }
+
+    static void establishLogin(HttpServletRequest request, HttpSession session,
+            long memberId, String username, String nickname) {
+        // 인증 전에 발급된 세션 ID를 일반 로그인과 가입 후 로그인에서 모두 교체한다.
         request.changeSessionId();
         session.setAttribute(TOKEN, UUID.randomUUID().toString());
-        session.setAttribute("memberId", account.id());
-        session.setAttribute("accountName", account.username());
-        redirect(request, response, destination);
+        session.setAttribute("memberId", memberId);
+        session.setAttribute("accountName", username);
+        session.setAttribute("accountNickname", nickname);
     }
 
     private void invalidLogin(HttpServletRequest request, HttpServletResponse response)
@@ -150,6 +157,7 @@ public final class AccountServlet extends HttpServlet {
         boolean valid = Nickname.valid(nickname)
                 && !nickname.equalsIgnoreCase((String) session.getAttribute("accountName"));
         if (valid && members.updateNickname(memberId, nickname)) {
+            session.setAttribute("accountNickname", nickname);
             redirect(request, response, "/mypage");
             return;
         }
@@ -159,7 +167,8 @@ public final class AccountServlet extends HttpServlet {
             return;
         }
         response.setStatus(valid ? 409 : 400);
-        request.setAttribute("nickname", nickname);
+        request.setAttribute("nickname", members.nickname(memberId));
+        request.setAttribute("nicknameInput", nickname);
         request.setAttribute("nicknameError",
                 valid ? Nickname.TAKEN : Nickname.HELP + " 아이디와 다른 이름을 사용해 주세요.");
         request.setAttribute("profile", ProfileForm.values(profile));
@@ -196,7 +205,7 @@ public final class AccountServlet extends HttpServlet {
         request.getRequestDispatcher("/WEB-INF/views/" + view + ".jsp").forward(request, response);
     }
 
-    private static void redirect(HttpServletRequest request, HttpServletResponse response, String path) {
+    static void redirect(HttpServletRequest request, HttpServletResponse response, String path) {
         response.setStatus(303);
         response.setHeader("Location", response.encodeRedirectURL(request.getContextPath() + path));
     }

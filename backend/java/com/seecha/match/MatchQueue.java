@@ -123,6 +123,16 @@ public final class MatchQueue {
         return snapshot(null, memberId, now);
     }
 
+    // 소켓에는 변경 여부만 알려주고, 실제 데이터는 기존 참여자별 조회에서 제공한다.
+    public synchronized RoomVersion roomVersion(long memberId, long now) {
+        Group group = memberships.get(memberId);
+        if (group == null || group.startedAt == 0) return null;
+        group.members.get(memberId).lastSeen = now;
+        return new RoomVersion(group.roomKey, group.revision, group.nextMessage);
+    }
+
+    public record RoomVersion(long key, long revision, long nextMessage) {}
+
     public synchronized Room room(long memberId, long now) {
         advance(now);
         Group group = memberships.get(memberId);

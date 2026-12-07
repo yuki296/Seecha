@@ -20,6 +20,90 @@ let busy = false;
 let pending = false;
 let lastFragment = "";
 let poll;
+let sessionRefresh;
+let socket;
+let reconnectTimer;
+let connectTimeout;
+let heartbeat;
+let lastPong;
+let refreshTimer;
+let countdownDeadline;
+let countdownTimer;
+let transportStopped = false;
+let refreshAgain = false;
+let retryAfter = 0;
+let reconnectDelay = 1000;
+
+function queueRefresh() {
+    if (transportStopped || refreshTimer) return;
+    refreshTimer = setTimeout(() => {
+        refreshTimer = undefined;
+        refresh(true);
+    }, Math.max(1000, retryAfter - Date.now()));
+}
+
+function updateCountdown() {
+    const label = document.getElementById("room-countdown");
+    if (!label || countdownDeadline === undefined) return;
+    const seconds = Math.max(0, Math.ceil((countdownDeadline - Date.now()) / 1000));
+    const minutes = String(Math.floor(seconds / 60)).padStart(2, "0");
+    label.textContent = `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
+    document.getElementById("room-ending-soon").hidden = seconds > 300;
+}
+
+function resetCountdown() {
+    const label = document.getElementById("room-countdown");
+    if (label) countdownDeadline = Date.now() + Number(label.dataset.seconds) * 1000;
+    updateCountdown();
+}
+
+function stopTransport() {
+    transportStopped = true;
+    clearInterval(poll);
+    clearInterval(countdownTimer);
+    clearInterval(sessionRefresh);
+    clearInterval(heartbeat);
+    clearTimeout(reconnectTimer);
+    clearTimeout(connectTimeout);
+    clearTimeout(refreshTimer);
+    socket?.close();
+}
+
+function connectUpdates() {
+    if (transportStopped || !window.WebSocket || socket) return;
+    const url = new URL(room.dataset.api + "socket", location.href);
+    url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+    socket = new WebSocket(url);
+    connectTimeout = setTimeout(() => socket?.close(), 5000);
+    socket.addEventListener("open", () => {
+        clearTimeout(connectTimeout);
+        clearInterval(poll);
+        poll = undefined;
+        sessionRefresh = setInterval(queueRefresh, 300000);
+        reconnectDelay = 1000;
+        lastPong = Date.now();
+        heartbeat = setInterval(() => {
+            if (Date.now() - lastPong > 60000) socket.close();
+            else if (socket.readyState === WebSocket.OPEN) socket.send("ping");
+        }, 25000);
+        queueRefresh();
+    });
+    socket.addEventListener("message", event => {
+        if (event.data === "changed") queueRefresh();
+        if (event.data === "pong") lastPong = Date.now();
+    });
+    socket.addEventListener("close", () => {
+        clearTimeout(connectTimeout);
+        clearInterval(heartbeat);
+        clearInterval(sessionRefresh);
+        socket = undefined;
+        if (transportStopped) return;
+        if (!poll) poll = setInterval(() => refresh(), 4000);
+        queueRefresh();
+        reconnectTimer = setTimeout(connectUpdates, reconnectDelay);
+        reconnectDelay = Math.min(reconnectDelay * 2, 30000);
+    });
+}
 let pendingMessage;
 
 const viewport = window.visualViewport;
@@ -115,9 +199,17 @@ function showConnection(message) {
     connection.hidden = !message;
 }
 
-// 채팅과 방 상태를 주기적으로 조회한다. 강제 갱신은 전송 직후 새 상태를 가져올 때 사용한다.
+// 소켓 알림과 재연결 시 기존 권한 검사를 거치는 화면 조각을 가져온다.
 async function refresh(force = false) {
-    if (pending || (busy && !force)) return;
+    if (transportStopped) return;
+    if (Date.now() < retryAfter) {
+        if (force) queueRefresh();
+        return;
+    }
+    if (pending || (busy && !force)) {
+        refreshAgain ||= force;
+        return;
+    }
     pending = true;
     try {
         const response = await fetch(room.dataset.api + "view", {signal: AbortSignal.timeout(5000)});
@@ -127,6 +219,11 @@ async function refresh(force = false) {
         }
         if (response.status === 404) {
             location.assign(room.dataset.match);
+            return;
+        }
+        if (response.status === 429) {
+            retryAfter = Date.now() + (Number(response.headers.get("Retry-After")) || 60) * 1000;
+            queueRefresh();
             return;
         }
         if (!response.ok) throw new Error();
@@ -140,6 +237,7 @@ async function refresh(force = false) {
         const atBottom = !previous || previous.scrollHeight - oldTop - previous.clientHeight < 36;
         const previousStep = document.getElementById("room-state")?.dataset.step;
         view.replaceChildren(replacement);
+        resetCountdown();
         syncPanel();
         if (panel.open && activePanel === "question" && previousStep !== replacement.dataset.step
                 && replacement.dataset.ended !== "true") {
@@ -152,12 +250,17 @@ async function refresh(force = false) {
             composer.hidden = true;
             menuButton.hidden = true;
             if (panel.open) panel.close();
-            clearInterval(poll);
+            stopTransport();
         }
     } catch {
         showConnection("연결이 끊겼어요. 대화 상태를 다시 확인하고 있어요.");
+        queueRefresh();
     } finally {
         pending = false;
+        if (refreshAgain) {
+            refreshAgain = false;
+            queueRefresh();
+        }
     }
 }
 
@@ -236,5 +339,14 @@ syncPanel();
 if (!composer.hidden) {
     const messages = document.getElementById("messages");
     if (messages) messages.scrollTop = messages.scrollHeight;
-    poll = setInterval(() => refresh(), 2000);
+    resetCountdown();
+    countdownTimer = setInterval(updateCountdown, 1000);
+    poll = setInterval(() => refresh(), 4000);
+    connectUpdates();
+    window.addEventListener("pageshow", event => {
+        if (event.persisted) queueRefresh();
+    });
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") queueRefresh();
+    });
 }
