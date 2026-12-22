@@ -44,7 +44,9 @@ public final class AdminServlet extends HttpServlet {
                 return;
             }
             if (!write) {
-                request.setAttribute("topics", topics.manage(filter(request, "category"), filter(request, "keyword")));
+                request.setAttribute("topics", topics.manage(filter(request, "category"),
+                        filter(request, "keyword"), filter(request, "source")));
+                request.setAttribute("members", members.recentMembers(filter(request, "member")));
                 request.setAttribute("reports", reports.recent());
                 request.getRequestDispatcher("/WEB-INF/views/admin.jsp").forward(request, response);
                 return;

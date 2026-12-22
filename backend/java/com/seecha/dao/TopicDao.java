@@ -71,7 +71,7 @@ public final class TopicDao {
         }
     }
 
-    public List<Map<String, Object>> manage(String category, String keyword) throws SQLException {
+    public List<Map<String, Object>> manage(String category, String keyword, String source) throws SQLException {
         String fields = """
                 topic_id, category, scenario, question_one, question_two, question_three,
                 follow_up_scenario_one, follow_up_scenario_two, follow_up_scenario_three,
@@ -85,7 +85,7 @@ public final class TopicDao {
                 FROM (SELECT 'generated' AS source, %s FROM chat_topics
                       UNION ALL SELECT 'manual', %s FROM manual_chat_topics) t
                 LEFT JOIN disabled_chat_topics d ON d.source = t.source AND d.topic_id = t.topic_id
-                WHERE (? = '' OR t.category = ?) AND (? = '' OR LOCATE(?, CONCAT_WS(' ',
+                WHERE (? = '' OR t.source = ?) AND (? = '' OR t.category = ?) AND (? = '' OR LOCATE(?, CONCAT_WS(' ',
                     t.scenario, t.question_one, t.question_two, t.question_three,
                     t.follow_up_scenario_one, t.follow_up_scenario_two, t.follow_up_scenario_three,
                     t.opening, t.step_two, t.step_three, t.step_four)) > 0)
@@ -93,17 +93,19 @@ public final class TopicDao {
                 """.formatted(fields, fields);
         var results = new ArrayList<Map<String, Object>>();
         try (var connection = database.connect(); var statement = connection.prepareStatement(sql)) {
-            statement.setString(1, category);
-            statement.setString(2, category);
-            statement.setString(3, keyword);
-            statement.setString(4, keyword);
+            statement.setString(1, source);
+            statement.setString(2, source);
+            statement.setString(3, category);
+            statement.setString(4, category);
+            statement.setString(5, keyword);
+            statement.setString(6, keyword);
             try (var rows = statement.executeQuery()) {
                 while (rows.next()) {
                     var steps = new ArrayList<Map<String, Object>>(3);
                     for (int index = 0; index < 3; index++) {
                         steps.add(Map.of("number", index + 2, "title", rows.getString(12 + index),
                                 "scenario", java.util.Objects.toString(rows.getString(8 + index), ""),
-                                "question", rows.getString(5 + index)));
+                                "question", java.util.Objects.toString(rows.getString(5 + index), "")));
                     }
                     results.add(Map.of("id", rows.getLong("topic_id"), "source", rows.getString("source"),
                             "category", rows.getString("category"), "scenario", rows.getString("scenario"),

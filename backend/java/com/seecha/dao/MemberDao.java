@@ -78,6 +78,28 @@ public final class MemberDao {
         }
     }
 
+    public java.util.List<MemberSummary> recentMembers(String keyword) throws SQLException {
+        var members = new java.util.ArrayList<MemberSummary>();
+        try (var connection = connect();
+             var statement = connection.prepareStatement("""
+                 SELECT username, nickname, is_admin, created_at FROM members
+                 WHERE LOCATE(?, CONCAT_WS(' ', username, nickname)) > 0 OR ? = ''
+                 ORDER BY member_id DESC LIMIT 100
+                 """)) {
+            statement.setString(1, keyword);
+            statement.setString(2, keyword);
+            try (var rows = statement.executeQuery()) {
+                while (rows.next()) {
+                    members.add(new MemberSummary(rows.getString(1), rows.getString(2),
+                            rows.getBoolean(3), rows.getTimestamp(4).toLocalDateTime().toLocalDate().toString()));
+                }
+            }
+        }
+        return members;
+    }
+
+    public record MemberSummary(String username, String nickname, boolean admin, String joinedOn) {}
+
     public boolean isAdmin(long memberId) throws SQLException {
         try (var connection = connect();
              var statement = connection.prepareStatement("SELECT is_admin FROM members WHERE member_id = ?")) {

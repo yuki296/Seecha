@@ -19,6 +19,10 @@
                 <a class="btn btn-outline-dark home-profile-link" href="<c:out value='${myPageUrl}'/>">
                     <c:out value="${empty homeNickname ? '내 프로필' : homeNickname}"/>
                 </a>
+                <c:if test="${canManage}">
+                    <c:url var="adminUrl" value="/admin"/>
+                    <a class="btn btn-outline-dark" href="<c:out value='${adminUrl}'/>">운영 관리</a>
+                </c:if>
             </nav>
         </c:if>
         <section class="home-hero" aria-labelledby="home-title">

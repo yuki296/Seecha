@@ -10,24 +10,64 @@
     <link href="<c:out value='${themeUrl}'/>" rel="stylesheet">
 </head>
 <body>
-<main class="container page-card">
+<main class="container page-card" style="max-width: 900px">
+    <c:url var="homeUrl" value="/"/>
+    <a class="text-dark" href="<c:out value='${homeUrl}'/>">← 홈</a>
     <h1>운영 관리</h1>
     <c:url var="adminUrl" value="/admin"/>
-    <h2 class="h4 mt-4">대화 주제</h2>
-    <form class="d-flex flex-wrap gap-2 mb-3" method="get" action="<c:out value='${adminUrl}'/>">
+    <nav class="d-flex flex-wrap gap-2 mb-4" aria-label="운영 관리 메뉴">
+        <a class="btn btn-outline-dark" href="#members">회원</a>
+        <a class="btn btn-outline-dark" href="#topics">대화 주제</a>
+        <a class="btn btn-outline-dark" href="#reports">신고</a>
+    </nav>
+    <section aria-labelledby="members">
+        <h2 id="members" class="h4">회원</h2>
+        <form class="d-flex flex-wrap gap-2 mb-3" method="get" action="<c:out value='${adminUrl}'/>#members">
+            <input class="form-control" name="member" aria-label="아이디 또는 닉네임" placeholder="아이디 또는 닉네임"
+                   value="<c:out value='${param.member}'/>">
+            <button class="btn btn-dark">회원 조회</button>
+        </form>
+        <c:if test="${empty members}"><p>조회된 회원이 없어요.</p></c:if>
+        <c:if test="${not empty members}">
+            <div class="table-responsive">
+                <table class="table align-middle">
+                    <caption>최근 가입순 최대 100명</caption>
+                    <thead><tr><th scope="col">아이디</th><th scope="col">닉네임</th><th scope="col">가입일</th><th scope="col">권한</th></tr></thead>
+                    <tbody>
+                        <c:forEach var="member" items="${members}">
+                            <tr>
+                                <td><c:out value="${member.username()}"/></td>
+                                <td><c:out value="${member.nickname()}"/></td>
+                                <td><c:out value="${member.joinedOn()}"/></td>
+                                <td><c:out value="${member.admin() ? '관리자' : '회원'}"/></td>
+                            </tr>
+                        </c:forEach>
+                    </tbody>
+                </table>
+            </div>
+        </c:if>
+    </section>
+    <h2 id="topics" class="h4 mt-4">대화 주제</h2>
+    <form class="d-flex flex-wrap gap-2 mb-3" method="get" action="<c:out value='${adminUrl}'/>#topics">
+        <select class="form-select" name="source" aria-label="등록 방식">
+            <option value="">전체 등록 방식</option>
+            <option value="manual" ${param.source eq 'manual' ? 'selected' : ''}>수동 등록</option>
+            <option value="generated" ${param.source eq 'generated' ? 'selected' : ''}>Gemini 생성</option>
+        </select>
         <input class="form-control" name="category" aria-label="카테고리" placeholder="카테고리"
                value="<c:out value='${param.category}'/>">
         <input class="form-control" name="keyword" aria-label="본문 검색" placeholder="본문 검색"
                value="<c:out value='${param.keyword}'/>">
         <button class="btn btn-dark">조회</button>
     </form>
+    <c:if test="${empty topics}"><p>검색 조건에 맞는 대화 주제가 없어요.</p></c:if>
     <c:forEach var="topic" items="${topics}">
         <article class="border rounded p-3 mb-2">
             <strong><c:out value="${topic.category}"/></strong>
             <span><c:out value="${topic.source eq 'manual' ? '수동 등록' : 'Gemini 생성'}"/></span>
             <span class="text-body-secondary"><c:out value="${topic.disabled ? '비활성' : '활성'}"/></span>
             <details class="my-2">
-                <summary>4단계 내용 보기</summary>
+                <summary><c:out value="${empty topic.opening ? '4단계 내용 보기' : topic.opening}"/></summary>
                 <section class="mt-3">
                     <h3 class="h6">1단계 <c:out value="${topic.opening}"/></h3>
                     <p style="white-space: pre-wrap"><c:out value="${topic.scenario}"/></p>
@@ -50,7 +90,7 @@
             </form>
         </article>
     </c:forEach>
-    <h2 class="h4 mt-4">메시지 신고</h2>
+    <h2 id="reports" class="h4 mt-4">메시지 신고</h2>
     <c:if test="${empty reports}"><p>아직 접수된 신고가 없어요.</p></c:if>
     <c:forEach var="report" items="${reports}">
         <article class="border rounded p-3 mb-2">

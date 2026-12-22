@@ -29,6 +29,11 @@ public class HomeServlet extends HttpServlet {
                 }
             }
             request.setAttribute("homeNickname", nickname);
+            try {
+                request.setAttribute("canManage", members.isAdmin(memberId));
+            } catch (SQLException exception) {
+                log("Could not load admin menu (SQL state " + exception.getSQLState() + ")");
+            }
         }
         request.getRequestDispatcher("/WEB-INF/views/home.jsp").forward(request, response);
     }
