@@ -16,8 +16,8 @@ import java.util.Set;
 
 @WebFilter("/*")
 public final class RequestSecurityFilter implements Filter {
-    private static final Set<String> PUBLIC_GET = Set.of("", "/", "/auth/login", "/auth/register", "/assets/match.js", "/assets/perspectives.js", "/assets/room.js", "/assets/room.css", "/assets/theme.css", "/assets/seecha-characters.png", "/assets/yuki-letter.png", "/assets/seecha-logo.png");
-    private static final Set<String> PUBLIC_POST = Set.of("/auth/login", "/auth/register");
+    private static final Set<String> PUBLIC_GET = Set.of("", "/", "/auth/login", "/auth/find-id", "/auth/register", "/assets/match.js", "/assets/perspectives.js", "/assets/room.js", "/assets/room.css", "/assets/theme.css", "/assets/seecha-characters.png", "/assets/yuki-letter.png", "/assets/seecha-logo.png");
+    private static final Set<String> PUBLIC_POST = Set.of("/auth/login", "/auth/find-id", "/auth/register");
     private static final Set<String> PRIVATE_GET = Set.of(
             "/profile", "/mypage", "/admin", "/perspectives", "/match", "/room", "/api/match/status", "/api/room/view", "/api/room/socket");
     private static final Set<String> PRIVATE_POST = Set.of(
@@ -112,6 +112,14 @@ public final class RequestSecurityFilter implements Filter {
             String username = request.getParameter("username");
             if (username != null && username.matches("[A-Za-z0-9_]{4,24}")
                     && !allowAttempt("login-account:" + username.toLowerCase(Locale.ROOT), 15)) {
+                response.setHeader("Retry-After", "60");
+                reject(response, 429);
+                return;
+            }
+        }
+        if (write && "/auth/find-id".equals(path)) {
+            String nickname = Nickname.clean(request.getParameter("nickname"));
+            if (Nickname.valid(nickname) && !allowAttempt("find-id:" + nickname.toLowerCase(Locale.ROOT), 10)) {
                 response.setHeader("Retry-After", "60");
                 reject(response, 429);
                 return;

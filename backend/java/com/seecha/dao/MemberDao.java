@@ -69,9 +69,16 @@ public final class MemberDao {
     }
 
     public Account findByUsername(String username) throws SQLException {
-        String sql = "SELECT member_id, username, password_hash FROM members WHERE username = ?";
+        return findAccount("SELECT member_id, username, password_hash FROM members WHERE username = ?", username);
+    }
+
+    public Account findByNickname(String nickname) throws SQLException {
+        return findAccount("SELECT member_id, username, password_hash FROM members WHERE nickname = ?", nickname);
+    }
+
+    private Account findAccount(String sql, String value) throws SQLException {
         try (var connection = connect(); var statement = connection.prepareStatement(sql)) {
-            statement.setString(1, username);
+            statement.setString(1, value);
             try (var rows = statement.executeQuery()) {
                 return rows.next() ? new Account(rows.getLong(1), rows.getString(2), rows.getString(3)) : null;
             }

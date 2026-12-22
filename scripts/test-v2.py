@@ -79,6 +79,16 @@ def wait_frame(f,wanted):
     raise AssertionError(wanted)
 clients=[Client() for _ in range(7)]
 for i,c in enumerate(clients): c.register(i)
+finder = Client()
+status, html = finder.request('/auth/find-id')
+assert status == 200 and '아이디 찾기' in html
+recovery_token = attr(html, 'name="token" value')
+recovery = {'token': recovery_token, 'nickname': f'시험{suffix}0'}
+status, html = finder.request('/auth/find-id', {**recovery, 'password': 'LocalOnly123!'})
+assert status == 200 and f'smoke{suffix}0' in html
+assert finder.request('/api/room/view')[0] == 401
+status, html = finder.request('/auth/find-id', {**recovery, 'password': 'WrongPass123!'})
+assert status == 401 and f'smoke{suffix}0' not in html
 assert Client().request('/api/room/view')[0]==401
 assert clients[0].request('/admin')[0]==403
 for c in clients[:4]: state=c.match('join')
@@ -94,12 +104,15 @@ for message in ('hello', 'another hello'):
     frame_data=json.loads(frame(fb))
     assert frame_data['type']=='messages' and frame_data['messages'][0]['text']==message
     time.sleep(.8)
-assert '신고 사유' in unescape(b.room())
+assert '<template data-content="report">' in b.room()
+assert '신고할 메시지' in unescape(b.room())
+assert '신고하기' in b.room()
 send(sa, {'roomKey': key, 'requestId': (blocked_id := str(uuid.uuid4())), 'message': '시발'})
 wait_frame(fa, 'ack:' + blocked_id + ':422')
 assert '시발' not in unescape(b.room())
-assert a.request('/api/room/send', {'token': a.token, 'roomKey': key,
-        'requestId': str(uuid.uuid4()), 'message': '시발이라고'})[0] == 422
+for profanity in ('시발이라고', 'ㅅㅂㅅㅂ', '씨1발'):
+    assert a.request('/api/room/send', {'token': a.token, 'roomKey': key,
+            'requestId': str(uuid.uuid4()), 'message': profanity})[0] == 422
 c=clients[4]
 assert c.match('join')['count']==1
 c.match('cancel')
@@ -113,7 +126,7 @@ assert 'another hello' not in clients[5].room()
 sa.close();fa.close()
 sa,fa=a.ws()
 assert 'another hello' in a.room()
-seq=re.findall(r'data-sequence="(\d+)"',b.room())[-1]
+seq=re.findall(r'data-message-sequence="(\d+)"',b.room())[-1]
 assert b.request('/api/room/report',{'token':b.token,'roomKey':key,'sequence':seq,'reason':'other'})[0]==204
 assert b.request('/api/room/report',{'token':b.token,'roomKey':key,'sequence':seq,'reason':'other'})[0]==204
 room=a.room()

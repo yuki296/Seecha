@@ -29,9 +29,22 @@
                 <span aria-hidden="true">›</span>
             </button>
             <a class="small" href="<c:out value='${perspectivesUrl}'/>">내 관점 기록</a>
-            <template data-report-template>
-                <c:set var="reportSequence" value=""/>
-                <%@ include file="message-report.jspf" %>
+            <template data-content="report">
+                <p data-no-reportable hidden>신고할 수 있는 메시지가 아직 없어요.</p>
+                <form data-message-report>
+                    <label class="form-label" for="report-sequence">신고할 메시지</label>
+                    <select class="form-select mb-3" name="sequence" id="report-sequence" required>
+                        <option value="">메시지 선택</option>
+                    </select>
+                    <label class="form-label" for="report-reason">신고 사유</label>
+                    <select class="form-select mb-3" name="reason" id="report-reason" required>
+                        <option value="">사유 선택</option>
+                        <option value="abuse">욕설·비하</option>
+                        <option value="privacy">개인정보 노출</option>
+                        <option value="other">기타</option>
+                    </select>
+                    <button type="submit" class="btn btn-dark">신고 제출</button>
+                </form>
             </template>
             <template data-content="topic">
                 <div class="topic-card" data-story>
@@ -121,10 +134,6 @@
                                 </c:if>
                                 <div class="chat-message-line">
                                     <p class="chat-bubble"><c:out value="${message.text}"/></p>
-                                    <c:if test="${not message.mine}">
-                                        <c:set var="reportSequence" value="${message.sequence}"/>
-                                        <%@ include file="message-report.jspf" %>
-                                    </c:if>
                                     <time class="chat-time"><c:out value="${message.time}"/></time>
                                 </div>
                             </article>

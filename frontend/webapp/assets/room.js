@@ -7,7 +7,7 @@ const panelTitle = document.getElementById("chat-panel-title");
 const panelBody = document.getElementById("chat-panel-body");
 const panelMenu = document.getElementById("chat-panel-menu");
 const panelError = document.getElementById("chat-panel-error");
-const panelTitles = {menu: "채팅방 메뉴", topic: "현재 질문", people: "참여자", question: "보조 질문", end: "조기 종료"};
+const panelTitles = {menu: "채팅방 메뉴", topic: "현재 질문", people: "참여자", question: "보조 질문", end: "조기 종료", report: "신고하기"};
 let activePanel;
 let lastPanelContent;
 let panelTrigger;
@@ -82,11 +82,6 @@ function appendSocketMessages(event) {
         text.className = "chat-bubble";
         text.textContent = item.text;
         line.append(text);
-        if (!mine) {
-            const report = state.querySelector("[data-report-template]").content.cloneNode(true);
-            report.querySelector("form").dataset.sequence = item.sequence;
-            line.append(report);
-        }
         const time = document.createElement("time");
         time.className = "chat-time";
         time.textContent = item.time;
@@ -221,6 +216,19 @@ function renderStory(move = 0) {
     next.textContent = index === last && storyStep < 4 ? "다음 이야기 요청" : "다음 이야기";
 }
 
+function loadReportMessages() {
+    const form = panelBody.querySelector("[data-message-report]");
+    const messages = [...document.querySelectorAll("#messages .chat-message:not(.mine)")].reverse();
+    form.hidden = messages.length === 0;
+    panelBody.querySelector("[data-no-reportable]").hidden = messages.length > 0;
+    for (const message of messages) {
+        const nickname = message.querySelector(".chat-nickname").textContent;
+        const text = message.querySelector(".chat-bubble").textContent.trim();
+        const preview = text.length > 100 ? text.slice(0, 100) + "…" : text;
+        form.elements.sequence.add(new Option(nickname + " · " + preview, message.dataset.messageSequence));
+    }
+}
+
 function syncPanel() {
     const state = document.getElementById("room-state");
     menuButton.textContent = state?.dataset.votes === "true" ? "메뉴 · 동의 요청" : "메뉴";
@@ -230,6 +238,7 @@ function syncPanel() {
         panelBody.replaceChildren(template.content.cloneNode(true));
         lastPanelContent = template.innerHTML;
         if (activePanel === "topic") renderStory();
+        if (activePanel === "report") loadReportMessages();
     }
 }
 
@@ -382,6 +391,7 @@ async function submit(action, data) {
         }
         accepted = true;
         if (action === "report") {
+            panelBody.querySelector("[data-message-report]")?.reset();
             showError("신고가 접수됐어요.");
             return;
         }
@@ -413,7 +423,7 @@ room.addEventListener("submit", event => {
     event.preventDefault();
     const roomKey = document.getElementById("room-state")?.dataset.roomKey;
     if (!roomKey) return;
-    submit("report", {roomKey, sequence: report.dataset.sequence, reason: report.elements.reason.value});
+    submit("report", {roomKey, sequence: report.elements.sequence.value, reason: report.elements.reason.value});
 });
 room.addEventListener("click", event => {
     const step = event.target.closest("button[data-story-move]");

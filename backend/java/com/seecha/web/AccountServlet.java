@@ -16,7 +16,7 @@ import java.sql.SQLException;
 import java.util.UUID;
 import org.mindrot.jbcrypt.BCrypt;
 
-@WebServlet({"/auth/login", "/auth/logout", "/profile", "/mypage", "/account/nickname"})
+@WebServlet({"/auth/login", "/auth/find-id", "/auth/logout", "/profile", "/mypage", "/account/nickname"})
 public final class AccountServlet extends HttpServlet {
     private static final String TOKEN = "accountFormToken";
     private final MemberDao members = new MemberDao();
@@ -29,9 +29,9 @@ public final class AccountServlet extends HttpServlet {
         var session = request.getSession();
         Long memberId = (Long) session.getAttribute("memberId");
         String path = request.getServletPath();
-        if ("/auth/login".equals(path)) {
+        if ("/auth/login".equals(path) || "/auth/find-id".equals(path)) {
             if (memberId == null) {
-                view(request, response, "login");
+                view(request, response, "/auth/find-id".equals(path) ? "find-id" : "login");
             } else {
                 redirect(request, response, "/");
             }
@@ -84,6 +84,10 @@ public final class AccountServlet extends HttpServlet {
                 login(request, response, session);
                 return;
             }
+            if ("/auth/find-id".equals(path)) {
+                findId(request, response, session);
+                return;
+            }
             Long memberId = (Long) session.getAttribute("memberId");
             if (memberId == null) {
                 redirect(request, response, "/auth/login");
@@ -107,6 +111,33 @@ public final class AccountServlet extends HttpServlet {
         }
     }
 
+    private void findId(HttpServletRequest request, HttpServletResponse response, HttpSession session)
+            throws IOException, ServletException, SQLException {
+        if (session.getAttribute("memberId") != null) {
+            redirect(request, response, "/");
+            return;
+        }
+        String nickname = Nickname.clean(request.getParameter("nickname"));
+        String password = request.getParameter("password");
+        if (Nickname.valid(nickname) && validPassword(password)) {
+            var account = members.findByNickname(nickname);
+            boolean matches = BCrypt.checkpw(password, account == null ? dummyHash : account.passwordHash());
+            if (account != null && matches) {
+                request.setAttribute("foundUsername", account.username());
+                view(request, response, "find-id");
+                return;
+            }
+        }
+        response.setStatus(401);
+        request.setAttribute("error", "닉네임과 비밀번호를 확인해 주세요.");
+        view(request, response, "find-id");
+    }
+
+    private static boolean validPassword(String password) {
+        return password != null && password.length() >= 8 && password.indexOf(0) < 0
+                && password.getBytes(StandardCharsets.UTF_8).length <= 72;
+    }
+
     private void login(HttpServletRequest request, HttpServletResponse response, HttpSession session)
             throws IOException, ServletException, SQLException {
         String username = request.getParameter("username");
@@ -116,9 +147,7 @@ public final class AccountServlet extends HttpServlet {
             return;
         }
         request.setAttribute("username", username);
-        if (username == null || !username.matches("[A-Za-z0-9_]{4,24}") || password == null
-                || password.length() < 8 || password.indexOf(0) >= 0
-                || password.getBytes(StandardCharsets.UTF_8).length > 72) {
+        if (username == null || !username.matches("[A-Za-z0-9_]{4,24}") || !validPassword(password)) {
             invalidLogin(request, response);
             return;
         }
