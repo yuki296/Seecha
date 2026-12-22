@@ -32,6 +32,7 @@ let countdownTimer;
 let transportStopped = false;
 let refreshAgain = false;
 let retryAfter = 0;
+let lastRefreshAt = 0;
 let reconnectDelay = 1000;
 
 function queueRefresh() {
@@ -39,7 +40,7 @@ function queueRefresh() {
     refreshTimer = setTimeout(() => {
         refreshTimer = undefined;
         refresh(true);
-    }, Math.max(1000, retryAfter - Date.now()));
+    }, Math.max(0, Math.max(lastRefreshAt + 1000, retryAfter) - Date.now()));
 }
 
 function updateCountdown() {
@@ -55,6 +56,48 @@ function resetCountdown() {
     const label = document.getElementById("room-countdown");
     if (label) countdownDeadline = Date.now() + Number(label.dataset.seconds) * 1000;
     updateCountdown();
+}
+
+function appendSocketMessages(event) {
+    const state = document.getElementById("room-state");
+    const messages = document.getElementById("messages");
+    if (event.type !== "messages" || state?.dataset.roomKey !== event.roomKey || !messages) return;
+
+    const atBottom = messages.scrollHeight - messages.clientHeight - messages.scrollTop < 36;
+    for (const item of event.messages) {
+        if (messages.querySelector(`[data-message-sequence="${item.sequence}"]`)) continue;
+        const mine = item.nickname === state.dataset.nickname;
+        const article = document.createElement("article");
+        article.className = mine ? "chat-message mine" : "chat-message";
+        article.dataset.messageSequence = item.sequence;
+        if (!mine) {
+            const nickname = document.createElement("strong");
+            nickname.className = "chat-nickname";
+            nickname.textContent = item.nickname;
+            article.append(nickname);
+        }
+        const line = document.createElement("div");
+        line.className = "chat-message-line";
+        const text = document.createElement("p");
+        text.className = "chat-bubble";
+        text.textContent = item.text;
+        line.append(text);
+        if (!mine) {
+            const report = state.querySelector("[data-report-template]").content.cloneNode(true);
+            report.querySelector("form").dataset.sequence = item.sequence;
+            line.append(report);
+        }
+        const time = document.createElement("time");
+        time.className = "chat-time";
+        time.textContent = item.time;
+        line.append(time);
+        article.append(line);
+        messages.append(article);
+    }
+    messages.querySelector("[data-empty-chat]")?.remove();
+    if (atBottom) messages.scrollTop = messages.scrollHeight;
+    // 화면 조각을 받는 도중에 새 메시지가 도착했다면 최신 상태를 한 번 더 맞춘다.
+    if (pending) refreshAgain = true;
 }
 
 function stopTransport() {
@@ -90,13 +133,21 @@ function connectUpdates() {
     });
     socket.addEventListener("message", event => {
         if (event.data === "changed") queueRefresh();
+        if (typeof event.data === "string" && event.data.startsWith("{")) {
+            appendSocketMessages(JSON.parse(event.data));
+        }
         if (event.data === "pong") lastPong = Date.now();
+        if (typeof event.data === "string" && pendingAck) {
+            const [type, id, code] = event.data.split(":");
+            if (type === "ack" && id === pendingAck.id) pendingAck.finish(Number(code));
+        }
     });
     socket.addEventListener("close", () => {
         clearTimeout(connectTimeout);
         clearInterval(heartbeat);
         clearInterval(sessionRefresh);
         socket = undefined;
+        pendingAck?.finish(null);
         if (transportStopped) return;
         if (!poll) poll = setInterval(() => refresh(), 4000);
         queueRefresh();
@@ -105,6 +156,26 @@ function connectUpdates() {
     });
 }
 let pendingMessage;
+let pendingAck;
+
+function sendOnSocket(data) {
+    return new Promise(resolve => {
+        const timeout = setTimeout(() => pendingAck?.finish(null), 11000);
+        pendingAck = {
+            id: data.requestId,
+            finish(status) {
+                clearTimeout(timeout);
+                pendingAck = undefined;
+                resolve(status);
+            }
+        };
+        try {
+            socket.send(JSON.stringify(data));
+        } catch {
+            pendingAck.finish(null);
+        }
+    });
+}
 
 const viewport = window.visualViewport;
 
@@ -211,6 +282,7 @@ async function refresh(force = false) {
         return;
     }
     pending = true;
+    lastRefreshAt = Date.now();
     try {
         const response = await fetch(room.dataset.api + "view", {signal: AbortSignal.timeout(5000)});
         if (response.status === 401) {
@@ -267,9 +339,14 @@ async function refresh(force = false) {
 async function submit(action, data) {
     if (busy) return;
     busy = true;
+    const sendingMessage = action === "send";
+    let accepted = false;
+    if (sendingMessage) input.value = "";
     showError("");
     try {
-        const response = await fetch(room.dataset.api + action, {
+        const ack = sendingMessage && socket?.readyState === WebSocket.OPEN
+            ? await sendOnSocket(data) : null;
+        const response = ack === null ? await fetch(room.dataset.api + action, {
             method: "POST",
             signal: AbortSignal.timeout(12000),
             body: new URLSearchParams({
@@ -277,7 +354,7 @@ async function submit(action, data) {
                 revision: document.getElementById("room-state")?.dataset.revision ?? "",
                 ...data
             })
-        });
+        }) : {status: ack, ok: ack === 204};
         if (response.status === 401) {
             location.assign(room.dataset.login);
             return;
@@ -303,15 +380,18 @@ async function submit(action, data) {
                 : "요청을 처리할 수 없어요. 다시 시도해 주세요.");
             return;
         }
-        if (action === "send") {
-            pendingMessage = undefined;
-            if (input.value.trim() === data.message) input.value = "";
+        accepted = true;
+        if (action === "report") {
+            showError("신고가 접수됐어요.");
+            return;
         }
-        await refresh(true);
+        if (sendingMessage) pendingMessage = undefined;
+        if (ack === null || !sendingMessage) await refresh(true);
     } catch {
         showError(action === "send" ? "전송을 확인하지 못했어요. 입력한 메시지를 다시 보낼 수 있어요."
             : "연결을 확인하고 다시 시도해 주세요.");
     } finally {
+        if (sendingMessage && !accepted && input.value === "") input.value = data.message;
         busy = false;
     }
 }
@@ -326,6 +406,14 @@ composer.addEventListener("submit", event => {
         pendingMessage = {message, roomKey, requestId: crypto.randomUUID()};
     }
     submit("send", pendingMessage);
+});
+room.addEventListener("submit", event => {
+    const report = event.target.closest("form[data-message-report]");
+    if (!report) return;
+    event.preventDefault();
+    const roomKey = document.getElementById("room-state")?.dataset.roomKey;
+    if (!roomKey) return;
+    submit("report", {roomKey, sequence: report.dataset.sequence, reason: report.elements.reason.value});
 });
 room.addEventListener("click", event => {
     const step = event.target.closest("button[data-story-move]");

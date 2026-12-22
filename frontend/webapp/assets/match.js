@@ -19,6 +19,7 @@ function render(state) {
     snapshot = state;
     const waiting = state.state === "waiting";
     const started = state.state === "started";
+    const waitingForTopic = waiting && state.topicAvailable === false;
     matchStatus.hidden = !waiting && !started;
     instruction.hidden = !waiting;
     join.hidden = waiting || started;
@@ -30,7 +31,7 @@ function render(state) {
     participants.textContent = state.count ? `참여자 ${state.count} / ${page.dataset.capacity}명` : "";
     const minutes = String(Math.floor(state.remainingSeconds / 60)).padStart(2, "0");
     const seconds = String(state.remainingSeconds % 60).padStart(2, "0");
-    timer.textContent = waiting && state.count >= 2 ? `남은 시간 ${minutes}:${seconds}` : "";
+    timer.textContent = waiting && state.count >= 2 && !waitingForTopic ? `남은 시간 ${minutes}:${seconds}` : "";
     readiness.textContent = waiting && state.count >= 2 ? `준비 완료 ${state.readyCount} / ${state.count}명` : "";
     const roster = waiting ? state.participants : [];
     const rosterState = JSON.stringify(roster);
@@ -41,6 +42,7 @@ function render(state) {
             const label = document.createElement("span");
             label.textContent = `${participant.nickname}${participant.self ? " · 나" : ""}`;
             const status = document.createElement("small");
+            status.className = participant.ready ? "lobby-person-status is-ready" : "lobby-person-status";
             status.textContent = participant.ready ? "준비 완료" : "대기 중";
             row.append(label, status);
             return row;
@@ -49,7 +51,9 @@ function render(state) {
         participantStatuses.hidden = rows.length === 0;
         lastParticipantState = rosterState;
     }
-    if (waiting && state.count < 2) {
+    if (waitingForTopic) {
+        instruction.textContent = "대화 주제를 준비하고 있어요. 주제가 준비되면 시작 조건을 다시 확인해요.";
+    } else if (waiting && state.count < 2) {
         instruction.textContent = "2명이 모이면 준비 완료를 누를 수 있고, 4분 타이머가 시작돼요.";
     } else {
         instruction.textContent = "전원이 준비되거나, 4분이 지나고 2명 이상이면 시작해요.";

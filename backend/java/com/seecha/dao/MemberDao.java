@@ -78,6 +78,16 @@ public final class MemberDao {
         }
     }
 
+    public boolean isAdmin(long memberId) throws SQLException {
+        try (var connection = connect();
+             var statement = connection.prepareStatement("SELECT is_admin FROM members WHERE member_id = ?")) {
+            statement.setLong(1, memberId);
+            try (var rows = statement.executeQuery()) {
+                return rows.next() && rows.getBoolean(1);
+            }
+        }
+    }
+
     public String nickname(long memberId) throws SQLException {
         try (var connection = connect();
                 var statement = connection.prepareStatement("SELECT nickname FROM members WHERE member_id = ?")) {

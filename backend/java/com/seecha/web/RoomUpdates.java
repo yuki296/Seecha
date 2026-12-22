@@ -1,5 +1,7 @@
 package com.seecha.web;
 
+import com.google.gson.Gson;
+import com.google.gson.JsonParser;
 import com.seecha.match.MatchQueue;
 import com.seecha.match.MatchQueue.RoomVersion;
 import jakarta.servlet.ServletException;
@@ -22,6 +24,9 @@ import java.util.concurrent.ConcurrentHashMap;
 
 @WebServlet("/api/room/socket")
 public final class RoomUpdates extends HttpServlet {
+    private static final Gson JSON = new Gson();
+    private static final java.time.format.DateTimeFormatter CLOCK = java.time.format.DateTimeFormatter
+            .ofPattern("HH:mm").withZone(java.time.ZoneId.of("Asia/Seoul"));
     private static final Map<Session, Subscription> SUBSCRIPTIONS = new ConcurrentHashMap<>();
 
     @Override
@@ -70,15 +75,19 @@ public final class RoomUpdates extends HttpServlet {
         @Override
         public void onOpen(Session socket, EndpointConfig config) {
             var subscription = (Subscription) config.getUserProperties().get("subscription");
-            socket.setMaxTextMessageBufferSize(128);
+            socket.setMaxTextMessageBufferSize(8192);
             socket.setMaxBinaryMessageBufferSize(128);
             socket.getAsyncRemote().setSendTimeout(2000);
             socket.addMessageHandler(String.class, message -> {
                 long now = System.currentTimeMillis();
-                if ("ping".equals(message) && now - subscription.lastHeartbeat >= 10_000) {
-                    subscription.lastHeartbeat = now;
-                    notifyClient(socket, "pong");
+                if ("ping".equals(message)) {
+                    if (now - subscription.lastHeartbeat >= 10_000) {
+                        subscription.lastHeartbeat = now;
+                        notifyClient(socket, "pong");
+                    }
+                    return;
                 }
+                handleSend(socket, subscription, message);
             });
             synchronized (SUBSCRIPTIONS) {
                 long open = SUBSCRIPTIONS.values().stream()
@@ -102,6 +111,28 @@ public final class RoomUpdates extends HttpServlet {
         }
     }
 
+    private static void handleSend(Session socket, Subscription subscription, String payload) {
+        try {
+            if (!subscription.authenticated()) {
+                disconnect(socket);
+                return;
+            }
+            var request = JsonParser.parseString(payload).getAsJsonObject();
+            var text = request.get("message");
+            if (text == null || !text.isJsonPrimitive() || !text.getAsJsonPrimitive().isString()) return;
+            String id = request.get("requestId").getAsString();
+            if (id.length() != 36 || !java.util.UUID.fromString(id).toString().equals(id)) return;
+            var room = MatchQueue.INSTANCE.roomVersion(subscription.memberId, System.currentTimeMillis());
+            int status = room == null || room.key() != subscription.roomKey
+                    || !Long.toString(subscription.roomKey).equals(request.get("roomKey").getAsString()) ? 409
+                    : RoomServlet.sendMessage(subscription.memberId, Long.toString(subscription.roomKey),
+                            id, text.getAsString());
+            notifyClient(socket, "ack:" + id + ":" + status);
+        } catch (RuntimeException exception) {
+            disconnect(socket);
+        }
+    }
+
     public static void publish() {
         long now = System.currentTimeMillis();
         SUBSCRIPTIONS.forEach((socket, subscription) -> {
@@ -116,8 +147,18 @@ public final class RoomUpdates extends HttpServlet {
                     return;
                 }
                 if (!current.equals(subscription.version)) {
+                    var messages = MatchQueue.INSTANCE.messageDelta(subscription.memberId, subscription.version, current);
                     subscription.version = current;
-                    notifyClient(socket, "changed");
+                    if (messages.isEmpty()) {
+                        notifyClient(socket, "changed");
+                    } else {
+                        var payload = messages.stream().map(message -> Map.of(
+                                "sequence", Long.toString(message.sequence()), "nickname", message.nickname(),
+                                "text", message.text(), "time", CLOCK.format(java.time.Instant.ofEpochMilli(message.sentAt()))))
+                                .toList();
+                        notifyClient(socket, JSON.toJson(Map.of("type", "messages",
+                                "roomKey", Long.toString(current.key()), "messages", payload)));
+                    }
                 }
             } catch (RuntimeException exception) {
                 disconnect(socket);
@@ -147,6 +188,7 @@ public final class RoomUpdates extends HttpServlet {
     private static final class Subscription {
         private final HttpSession login;
         private final long memberId;
+        private final long roomKey;
         private RoomVersion version;
         private volatile long lastHeartbeat = System.currentTimeMillis();
 
@@ -154,6 +196,7 @@ public final class RoomUpdates extends HttpServlet {
             this.login = login;
             this.memberId = memberId;
             this.version = version;
+            this.roomKey = version.key();
         }
 
         private boolean authenticated() {

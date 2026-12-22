@@ -42,3 +42,19 @@ Eclipse의 Tomcat이 실행 중일 때 Chrome 일반 창과 시크릿 창에서 
 - `db/init.sql`은 초기 DB 스키마입니다. 두 소스 폴더는 하나의 `seecha.war`로 빌드됩니다.
 
 기존 MySQL 설치에서는 새 스토리형 빌드를 실행하기 전에 `db/add-story-stages.sql`을 DB 관리자 계정으로 적용합니다. 기존 질문은 보존됩니다.
+
+### v2 로컬 실행
+
+기존 개발용 DB에는 `db/add-perspective-notes.sql`과 `db/add-v2-moderation.sql`을
+이 순서로 실행합니다. 새 개발용 DB는 `db/init.sql`로 초기화할 수 있습니다.
+관점 기록은 내 프로필에서 다시 열고 삭제할 수 있습니다. 기록은 작성자가
+삭제하거나 계정이 삭제될 때까지 저장됩니다. 메시지 신고는 선택한 메시지 한 건과
+신고 사유를 보존하며 운영 권한이 있는 계정만 조회할 수 있습니다.
+
+테스트는 별도 MySQL 스키마를 만든 뒤 `db/init.sql`과
+`backend/resources/manual-topics.sql`을 적용하고, 외부 API 키를 제거한 로컬
+Tomcat의 18784 포트에 WAR를 배포한 상태에서
+`python3 scripts/test-v2.py`로 실행합니다. 테스트 계정 7개와 테스트 신고가 생성됩니다.
+
+관리자 화면 경로는 `/seecha/admin`입니다. 개발 DB에서 `members.is_admin`이
+설정된 테스트 계정으로 주제 및 신고 관리 화면을 확인할 수 있습니다.

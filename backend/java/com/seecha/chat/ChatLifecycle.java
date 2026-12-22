@@ -16,7 +16,6 @@ import java.util.concurrent.TimeUnit;
 @WebListener
 public final class ChatLifecycle implements ServletContextListener {
     private final TopicDao topics = new TopicDao();
-    private List<TopicStory> manualTopics = List.of();
     private ScheduledExecutorService housekeeping;
     private ScheduledExecutorService topicWorker;
 
@@ -40,8 +39,7 @@ public final class ChatLifecycle implements ServletContextListener {
 
     private void loadManualTopics(ServletContextEvent event) {
         try {
-            manualTopics = topics.manualTopics();
-            MatchQueue.INSTANCE.useManualTopics(manualTopics);
+            applyStoredTopics();
         } catch (SQLException exception) {
             event.getServletContext().log("Could not load manual chat topics: " + exception.getClass().getSimpleName());
         }
@@ -50,14 +48,26 @@ public final class ChatLifecycle implements ServletContextListener {
     private void refreshTopics(ServletContextEvent event) {
         try {
             var topic = ChatProviders.generate();
-            topics.save(topic.category(), topic.story());
-            MatchQueue.INSTANCE.useTopics(topics.recent());
+            boolean duplicate = topics.recent().stream()
+                    .anyMatch(existing -> TopicRules.similarOpening(existing.opening(), topic.story().opening()));
+            if (!duplicate) topics.save(topic.category(), topic.story());
+            applyStoredTopics();
         } catch (IOException | SQLException | RuntimeException exception) {
-            // 새 주제를 갱신하지 못하면 시작할 때 읽어 둔 수동 주제로 전환한다.
-            MatchQueue.INSTANCE.useManualTopics(manualTopics);
+            loadManualTopics(event);
             event.getServletContext().log("Could not refresh chat topics: " + exception.getClass().getSimpleName());
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
+        }
+    }
+
+    public static synchronized void applyStoredTopics() throws SQLException {
+        var dao = new TopicDao();
+        List<TopicStory> generated = dao.recent().stream()
+                .filter(topic -> TopicRules.eligible(topic.opening())).toList();
+        if (generated.isEmpty()) {
+            MatchQueue.INSTANCE.useManualTopics(dao.manualTopics());
+        } else {
+            MatchQueue.INSTANCE.useTopics(generated);
         }
     }
 

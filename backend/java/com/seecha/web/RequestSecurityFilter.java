@@ -16,14 +16,14 @@ import java.util.Set;
 
 @WebFilter("/*")
 public final class RequestSecurityFilter implements Filter {
-    private static final Set<String> PUBLIC_GET = Set.of("", "/", "/auth/login", "/auth/register", "/assets/match.js", "/assets/room.js", "/assets/room.css", "/assets/theme.css", "/assets/seecha-characters.png", "/assets/yuki-letter.png");
+    private static final Set<String> PUBLIC_GET = Set.of("", "/", "/auth/login", "/auth/register", "/assets/match.js", "/assets/room.js", "/assets/room.css", "/assets/theme.css", "/assets/seecha-characters.png", "/assets/yuki-letter.png", "/assets/seecha-logo.png");
     private static final Set<String> PUBLIC_POST = Set.of("/auth/login", "/auth/register");
     private static final Set<String> PRIVATE_GET = Set.of(
-            "/profile", "/mypage", "/match", "/room", "/api/match/status", "/api/room/view", "/api/room/socket");
+            "/profile", "/mypage", "/admin", "/perspectives", "/match", "/room", "/api/match/status", "/api/room/view", "/api/room/socket");
     private static final Set<String> PRIVATE_POST = Set.of(
-            "/profile", "/auth/logout", "/account/nickname", "/room/leave",
+            "/profile", "/auth/logout", "/account/nickname", "/admin", "/perspectives", "/room/leave",
             "/api/match/join", "/api/match/ready", "/api/match/cancel",
-            "/api/room/send", "/api/room/question", "/api/room/end");
+            "/api/room/send", "/api/room/report", "/api/room/question", "/api/room/end");
     private static final String PUBLIC_ORIGIN = System.getenv("SEECHA_PUBLIC_ORIGIN");
     private static final String TRUSTED_PROXY = System.getenv("SEECHA_TRUSTED_PROXY");
     private static final long WINDOW_MS = 60_000;
@@ -101,6 +101,12 @@ public final class RequestSecurityFilter implements Filter {
                 reject(response, 429);
                 return;
             }
+        }
+        if (write && "/api/room/report".equals(path) && !allowAttempt(
+                "report:" + request.getSession(false).getAttribute("memberId"), 10)) {
+            response.setHeader("Retry-After", "60");
+            reject(response, 429);
+            return;
         }
         if (write && "/auth/login".equals(path)) {
             String username = request.getParameter("username");

@@ -12,6 +12,23 @@ public final class TopicRules {
 
     private TopicRules() {}
 
+    public static boolean similarOpening(String first, String second) {
+        var a = openingGrams(first);
+        var b = openingGrams(second);
+        if (a.isEmpty() || b.isEmpty()) return false;
+        long shared = a.stream().filter(b::contains).count();
+        return 2.0 * shared / (a.size() + b.size()) >= 0.85;
+    }
+
+    private static java.util.Set<String> openingGrams(String text) {
+        String scene = text.split("\\R\\s*Q\\.", 2)[0].replaceAll("[^\\p{L}\\p{N}]", "");
+        var grams = new java.util.HashSet<String>();
+        for (int i = 0; i + 3 <= scene.length(); i++) {
+            grams.add(scene.substring(i, i + 3));
+        }
+        return grams;
+    }
+
     public static boolean eligible(String storedScenario) {
         String[] topic = storedScenario.split("\\R\\s*Q\\.\\s*", 2);
         if (topic.length == 1) {

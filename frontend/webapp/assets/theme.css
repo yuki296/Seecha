@@ -1,4 +1,5 @@
 :root {
+    --bs-body-font-family: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans CJK KR", "Noto Sans KR", system-ui, sans-serif;
     --seecha-ink: #302647;
     --seecha-muted: #615673;
     --seecha-accent: #654d92;
@@ -7,6 +8,7 @@
 
 body {
     min-height: 100vh;
+    font-family: var(--bs-body-font-family);
     color: var(--seecha-ink);
     background: linear-gradient(150deg, #f1eaff, #fff7f2 62%, #edf7f3);
 }
@@ -63,14 +65,10 @@ body {
 }
 
 .home-brand {
-    font-size: 1.1rem;
-    font-weight: 750;
-}
-
-.home-brand span {
-    margin-inline-start: .35rem;
-    color: var(--seecha-muted);
-    font-weight: 500;
+    display: block;
+    width: clamp(9rem, 35vw, 13rem);
+    max-width: 100%;
+    height: auto;
 }
 
 .home-hero h1 {
@@ -206,35 +204,147 @@ body {
     }
 }
 
-.lobby-story {
-    margin-top: 1.5rem;
-    padding: clamp(1.15rem, 5vw, 1.65rem);
-    border: 1px solid var(--seecha-line);
-    border-radius: 1.2rem;
-    background: radial-gradient(ellipse at 95% 10%, #f9e3ed, transparent 53%),
-                radial-gradient(ellipse at 100% 85%, #e1f1ec, transparent 49%), #f5effd;
-    line-height: 1.7;
-    word-break: keep-all;
+.lobby-shell {
+    width: min(calc(100% - 2rem), 32rem);
+    margin-inline: auto;
+    padding-block: clamp(1rem, 5vh, 3rem);
 }
 
-.lobby-story h2 {
-    margin: 0 0 .85rem;
-    font-size: clamp(1.65rem, 6vw, 2.15rem);
+.lobby-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.lobby-brand img {
+    display: block;
+    width: 8.5rem;
+    height: auto;
+}
+
+.lobby-profile-link {
+    color: var(--seecha-ink);
+    padding: .5rem .8rem;
+    border-radius: 999px;
+    background: #fffdfd;
+    text-underline-offset: .2em;
+}
+
+.lobby-layout {
+    display: grid;
+    gap: 1rem;
+    align-items: start;
+}
+
+.lobby-match, .lobby-story {
+    border: 1px solid var(--seecha-line);
+    border-radius: 1.35rem;
+    padding: clamp(1.2rem, 4.5vw, 2rem);
+}
+
+.lobby-match {
+    background: #fffdfd;
+    box-shadow: 0 12px 30px #51407112;
+}
+
+.lobby-match h1, .lobby-story h2 {
+    margin: 0 0 .65rem;
     font-weight: 750;
-    letter-spacing: -.055em;
+    letter-spacing: -.045em;
     line-height: 1.16;
 }
 
-.lobby-story p {
-    margin-bottom: .55rem;
-    color: var(--seecha-muted);
-    font-size: .9rem;
+.lobby-match h1 {
+    font-size: clamp(1.65rem, 6vw, 2.35rem);
 }
 
-.lobby-story .lobby-story-close {
-    margin: .9rem 0 0;
-    color: var(--seecha-ink);
-    font-weight: 650;
+.lobby-intro, .lobby-instruction, .lobby-story p {
+    color: var(--seecha-muted);
+    line-height: 1.65;
+    word-break: keep-all;
+}
+
+.lobby-status {
+    margin: 1rem 0 .85rem;
+    padding: .95rem 1rem;
+    border: 1px solid #e7daef;
+    border-radius: 1rem;
+    background: #f8f3fc;
+}
+
+.lobby-status-heading {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: .3rem .8rem;
+}
+
+.lobby-status p {
+    margin: 0;
+}
+
+#participants {
+    font-weight: 750;
+}
+
+#timer {
+    color: var(--seecha-accent);
+    font-variant-numeric: tabular-nums;
+}
+
+#readiness, .lobby-status small {
+    color: var(--seecha-muted);
+    font-size: .875rem;
+}
+
+#participant-statuses:not([hidden]) {
+    margin-top: .45rem;
+}
+
+.lobby-status .list-group-item {
+    --bs-list-group-bg: transparent;
+    --bs-list-group-border-color: var(--seecha-line);
+    --bs-list-group-color: var(--seecha-ink);
+    align-items: center;
+    overflow-wrap: anywhere;
+}
+
+.lobby-person-status {
+    flex: none;
+    border-radius: 999px;
+    padding: .2rem .6rem;
+    background: #ece3f4;
+    color: #60466f;
+    font-weight: 700;
+}
+
+.lobby-person-status.is-ready {
+    background: #e0f2e9;
+    color: #285c49;
+}
+
+.lobby-actions {
+    display: grid;
+    gap: .55rem;
+}
+
+.lobby-actions .btn, .lobby-profile-link {
+    min-height: 44px;
+}
+
+.lobby-story {
+    background: #f3eafd;
+}
+
+.lobby-story h2 {
+    font-size: clamp(1.55rem, 5vw, 2.05rem);
+}
+
+.lobby-story p {
+    margin-bottom: 0;
+    font-size: .95rem;
 }
 
 .lobby-guideline {
@@ -264,7 +374,7 @@ body {
     margin-top: .9rem;
     border: 1px solid var(--seecha-line);
     border-radius: .9rem;
-    background: linear-gradient(125deg, #f0e6fc 0%, #fff1ed 100%);
+    background: #fff7f8;
 }
 
 .developer-story summary {

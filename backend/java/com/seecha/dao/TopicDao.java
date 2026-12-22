@@ -15,7 +15,9 @@ public final class TopicDao {
                        category, story_title, COALESCE(stage_title_one, opening_title),
                        COALESCE(stage_title_two, follow_up_title_one), COALESCE(stage_title_three, follow_up_title_two),
                        COALESCE(stage_title_four, follow_up_title_three)
-                FROM chat_topics ORDER BY topic_id DESC LIMIT 30
+                FROM chat_topics AS t WHERE NOT EXISTS (SELECT 1 FROM disabled_chat_topics d
+                    WHERE d.source = 'generated' AND d.topic_id = t.topic_id)
+                ORDER BY topic_id DESC LIMIT 30
                 """;
         return load(sql);
     }
@@ -25,7 +27,8 @@ public final class TopicDao {
                 SELECT scenario, question_one, question_two, question_three, follow_up_scenario_one, follow_up_scenario_two, follow_up_scenario_three, category, story_title, COALESCE(stage_title_one, opening_title),
                        COALESCE(stage_title_two, follow_up_title_one), COALESCE(stage_title_three, follow_up_title_two),
                        COALESCE(stage_title_four, follow_up_title_three)
-                FROM manual_chat_topics
+                FROM manual_chat_topics AS t WHERE NOT EXISTS (SELECT 1 FROM disabled_chat_topics d
+                    WHERE d.source = 'manual' AND d.topic_id = t.topic_id)
                 """);
     }
 
@@ -65,6 +68,65 @@ public final class TopicDao {
                 }
                 return List.copyOf(results);
             }
+        }
+    }
+
+    public List<Map<String, Object>> manage(String category, String keyword) throws SQLException {
+        String fields = """
+                topic_id, category, scenario, question_one, question_two, question_three,
+                follow_up_scenario_one, follow_up_scenario_two, follow_up_scenario_three,
+                COALESCE(stage_title_one, opening_title, '') AS opening,
+                COALESCE(stage_title_two, follow_up_title_one, '') AS step_two,
+                COALESCE(stage_title_three, follow_up_title_two, '') AS step_three,
+                COALESCE(stage_title_four, follow_up_title_three, '') AS step_four
+                """;
+        String sql = """
+                SELECT t.*, d.topic_id IS NOT NULL AS disabled
+                FROM (SELECT 'generated' AS source, %s FROM chat_topics
+                      UNION ALL SELECT 'manual', %s FROM manual_chat_topics) t
+                LEFT JOIN disabled_chat_topics d ON d.source = t.source AND d.topic_id = t.topic_id
+                WHERE (? = '' OR t.category = ?) AND (? = '' OR LOCATE(?, CONCAT_WS(' ',
+                    t.scenario, t.question_one, t.question_two, t.question_three,
+                    t.follow_up_scenario_one, t.follow_up_scenario_two, t.follow_up_scenario_three,
+                    t.opening, t.step_two, t.step_three, t.step_four)) > 0)
+                ORDER BY t.source, t.topic_id DESC LIMIT 100
+                """.formatted(fields, fields);
+        var results = new ArrayList<Map<String, Object>>();
+        try (var connection = database.connect(); var statement = connection.prepareStatement(sql)) {
+            statement.setString(1, category);
+            statement.setString(2, category);
+            statement.setString(3, keyword);
+            statement.setString(4, keyword);
+            try (var rows = statement.executeQuery()) {
+                while (rows.next()) {
+                    var steps = new ArrayList<Map<String, Object>>(3);
+                    for (int index = 0; index < 3; index++) {
+                        steps.add(Map.of("number", index + 2, "title", rows.getString(12 + index),
+                                "scenario", java.util.Objects.toString(rows.getString(8 + index), ""),
+                                "question", rows.getString(5 + index)));
+                    }
+                    results.add(Map.of("id", rows.getLong("topic_id"), "source", rows.getString("source"),
+                            "category", rows.getString("category"), "scenario", rows.getString("scenario"),
+                            "opening", rows.getString("opening"), "steps", steps, "disabled", rows.getBoolean("disabled")));
+                }
+            }
+        }
+        return results;
+    }
+
+    public void setEnabled(String source, long id, boolean enabled) throws SQLException {
+        String table = switch (source) {
+            case "manual" -> "manual_chat_topics";
+            case "generated" -> "chat_topics";
+            default -> throw new IllegalArgumentException("Unknown topic source");
+        };
+        String sql = enabled ? "DELETE FROM disabled_chat_topics WHERE source = ? AND topic_id = ?"
+                : "INSERT INTO disabled_chat_topics (source, topic_id) SELECT ?, topic_id FROM " + table
+                  + " WHERE topic_id = ? ON DUPLICATE KEY UPDATE topic_id = disabled_chat_topics.topic_id";
+        try (var connection = database.connect(); var statement = connection.prepareStatement(sql)) {
+            statement.setString(1, source);
+            statement.setLong(2, id);
+            statement.executeUpdate();
         }
     }
 

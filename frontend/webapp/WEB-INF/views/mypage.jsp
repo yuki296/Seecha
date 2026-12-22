@@ -19,6 +19,7 @@
         <h1><c:out value="${empty nickname ? '닉네임 미설정' : nickname}"/></h1>
     </header>
     <c:url var="profileUrl" value="/profile"/>
+    <c:url var="perspectivesUrl" value="/perspectives"/>
     <c:url var="logoutUrl" value="/auth/logout"/>
     <c:url var="nicknameUrl" value="/account/nickname"/>
     <details class="profile-nickname mt-3"<c:if test="${not empty nicknameError}"> open</c:if>>
@@ -46,6 +47,7 @@
         <dd><c:out value="${empty profile.field ? '미입력' : profile.field}"/></dd>
     </dl>
     <a class="btn btn-dark w-100 mb-3" href="<c:out value='${profileUrl}'/>">프로필 수정</a>
+    <a class="btn btn-outline-dark w-100 mb-3" href="<c:out value='${perspectivesUrl}'/>">내 관점 기록</a>
     <form method="post" action="<c:out value='${logoutUrl}'/>">
         <input type="hidden" name="token" value="<c:out value='${sessionScope.accountFormToken}'/>">
         <button class="btn btn-outline-dark w-100">로그아웃</button>

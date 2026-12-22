@@ -3,6 +3,7 @@ package com.seecha.web;
 import com.seecha.match.MatchQueue;
 import com.seecha.match.MatchQueue.SendResult;
 import com.seecha.chat.ChatProviders;
+import com.seecha.dao.ReportDao;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
@@ -17,9 +18,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
-@WebServlet({"/room", "/api/room/view", "/room/leave", "/api/room/send", "/api/room/question", "/api/room/end"})
+@WebServlet({"/room", "/api/room/view", "/room/leave", "/api/room/send", "/api/room/report", "/api/room/question", "/api/room/end"})
 public final class RoomServlet extends HttpServlet {
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.of("Asia/Seoul"));
+    private final ReportDao reports = new ReportDao();
     private final MatchQueue queue = MatchQueue.INSTANCE;
 
     @Override
@@ -41,6 +43,7 @@ public final class RoomServlet extends HttpServlet {
         }
         request.setAttribute("roomCapacity", MatchQueue.CAPACITY);
         request.setAttribute("roomEnded", room.ended());
+        request.setAttribute("conversationId", room.conversationId().toString());
         request.setAttribute("endNotice", room.endNotice());
         if (room != null && !room.ended()) {
             String[] topic = room.scenario().split("\\R\\s*Q\\.\\s*", 2);
@@ -60,7 +63,7 @@ public final class RoomServlet extends HttpServlet {
                                     } : question.title(),
                                     "current", question.current())).toList()),
                     Map.entry("step", room.step()), Map.entry("revision", room.revision()),
-                    Map.entry("roomKey", room.roomKey()),
+                    Map.entry("roomKey", room.roomKey()), Map.entry("nickname", room.nickname()),
                     Map.entry("participants", room.participants().stream().map(participant -> {
                         var profile = participant.profile();
                         return Map.of("nickname", participant.nickname(), "ageGroup", java.util.Objects.toString(profile.ageGroup(), "미입력"),
@@ -73,6 +76,7 @@ public final class RoomServlet extends HttpServlet {
             request.setAttribute("remainingLabel", String.format(Locale.ROOT, "%02d:%02d",
                     room.remainingSeconds() / 60, room.remainingSeconds() % 60));
             request.setAttribute("chatMessages", room.messages().stream().map(message -> Map.of(
+                    "sequence", message.sequence(),
                     "nickname", message.nickname() == null ? "" : message.nickname(),
                     "mine", room.nickname().equals(message.nickname()), "text", message.text(),
                     "time", CLOCK.format(Instant.ofEpochMilli(message.sentAt())))).toList());
@@ -104,36 +108,41 @@ public final class RoomServlet extends HttpServlet {
             response.setStatus(409);
             return;
         }
-        if ("/api/room/send".equals(path)) {
-            String message = request.getParameter("message");
-            if (message == null || message.isBlank() || message.length() > 500) {
+        if ("/api/room/report".equals(path)) {
+            String reason = request.getParameter("reason");
+            if (reason == null || !java.util.Set.of("abuse", "privacy", "other").contains(reason)) {
                 response.setStatus(400);
                 return;
             }
-            UUID requestId;
-            long roomKey;
+            if (!Long.toString(room.roomKey()).equals(request.getParameter("roomKey"))) {
+                response.setStatus(409);
+                return;
+            }
+            long sequence;
             try {
-                requestId = UUID.fromString(request.getParameter("requestId"));
-                roomKey = Long.parseLong(request.getParameter("roomKey"));
-            } catch (IllegalArgumentException | NullPointerException exception) {
+                sequence = Long.parseLong(request.getParameter("sequence"));
+            } catch (NumberFormatException exception) {
                 response.setStatus(400);
                 return;
             }
-            SendResult result = queue.checkSend(member, roomKey, requestId, now);
-            if (result == SendResult.NEW) {
-                var decision = ChatProviders.moderate(message.strip());
-                if (decision != ChatProviders.Decision.ALLOWED) {
-                    response.setStatus(decision == ChatProviders.Decision.BLOCKED ? 422 : 503);
-                    return;
-                }
-                result = queue.send(member, message.strip(), roomKey, requestId, System.currentTimeMillis());
+            var message = room.messages().stream().filter(item -> item.sequence() == sequence
+                    && item.nickname() != null && !item.nickname().equals(room.nickname())).findFirst();
+            if (message.isEmpty()) {
+                response.setStatus(404);
+                return;
             }
-            response.setStatus(switch (result) {
-                case SENT -> 204;
-                case ROOM_CHANGED -> 409;
-                case LIMITED -> 429;
-                default -> 500;
-            });
+            try {
+                reports.save(member, room.conversationId(), message.get(), reason);
+                response.setStatus(204);
+            } catch (java.sql.SQLException exception) {
+                log("Report database error (SQL state " + exception.getSQLState() + ")");
+                response.setStatus(503);
+            }
+            return;
+        }
+        if ("/api/room/send".equals(path)) {
+            response.setStatus(sendMessage(member, request.getParameter("roomKey"),
+                    request.getParameter("requestId"), request.getParameter("message")));
             return;
         } else {
             String agree = request.getParameter("agree");
@@ -152,4 +161,32 @@ public final class RoomServlet extends HttpServlet {
         }
         response.setStatus(204);
     }
+    static int sendMessage(long member, String rawRoomKey, String rawRequestId, String message) {
+        if (message == null || message.isBlank() || message.length() > 500) return 400;
+        if (rawRequestId == null || rawRequestId.length() != 36) return 400;
+        UUID requestId;
+        long roomKey;
+        try {
+            requestId = UUID.fromString(rawRequestId);
+            roomKey = Long.parseLong(rawRoomKey);
+        } catch (IllegalArgumentException exception) {
+            return 400;
+        }
+        var queue = MatchQueue.INSTANCE;
+        SendResult result = queue.checkSend(member, roomKey, requestId, System.currentTimeMillis());
+        if (result == SendResult.NEW) {
+            var decision = ChatProviders.moderate(message.strip());
+            if (decision != ChatProviders.Decision.ALLOWED) {
+                return decision == ChatProviders.Decision.BLOCKED ? 422 : 503;
+            }
+            result = queue.send(member, message.strip(), roomKey, requestId, System.currentTimeMillis());
+        }
+        return switch (result) {
+            case SENT -> 204;
+            case ROOM_CHANGED -> 409;
+            case LIMITED -> 429;
+            default -> 500;
+        };
+    }
+
 }

@@ -2,18 +2,22 @@
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <c:url var="matchUrl" value="/match"/>
 <c:url var="homeUrl" value="/"/>
+<c:url var="perspectivesUrl" value="/perspectives">
+    <c:param name="conversation" value="${conversationId}"/>
+</c:url>
 <c:choose>
     <c:when test="${roomEnded}">
         <section id="room-state" data-ended="true" class="py-4">
             <h2>대화가 종료됐어요</h2>
             <c:if test="${not empty endNotice}"><p><c:out value="${endNotice}"/></p></c:if>
             <p>채팅 기록을 삭제했어요.</p>
+            <a class="btn btn-outline-dark" href="<c:out value='${perspectivesUrl}'/>">내 관점 비교</a>
             <a class="btn btn-dark" href="<c:out value='${matchUrl}'/>">다시 매칭하기</a>
             <a class="btn btn-outline-dark" href="<c:out value='${homeUrl}'/>">홈으로</a>
         </section>
     </c:when>
     <c:otherwise>
-        <section id="room-state" data-ended="false" data-votes="${room.questionVotes gt 0 or room.endVotes gt 0}" data-step="${room.step}" data-room-key="<c:out value='${room.roomKey}'/>" data-revision="<c:out value='${room.revision}'/>">
+        <section id="room-state" data-ended="false" data-nickname="<c:out value='${room.nickname}'/>" data-votes="${room.questionVotes gt 0 or room.endVotes gt 0}" data-step="${room.step}" data-room-key="<c:out value='${room.roomKey}'/>" data-revision="<c:out value='${room.revision}'/>">
             <div class="d-flex justify-content-between align-items-center mb-2">
                 <strong><c:out value="${room.step}"/>/4</strong>
                 <button type="button" class="btn btn-link p-0 text-reset" data-panel="people">참여자 <c:out value="${room.participants.size()}"/> / <c:out value="${roomCapacity}"/>명</button>
@@ -24,6 +28,11 @@
                 <span class="question-notice-preview"><c:out value="${room.mainQuestion}"/></span>
                 <span aria-hidden="true">›</span>
             </button>
+            <a class="small" href="<c:out value='${perspectivesUrl}'/>" target="_blank" rel="noopener">내 관점 기록</a>
+            <template data-report-template>
+                <c:set var="reportSequence" value=""/>
+                <%@ include file="message-report.jspf" %>
+            </template>
             <template data-content="topic">
                 <div class="topic-card" data-story>
                     <c:if test="${not empty room.category}"><p class="story-category"><c:out value="${room.category}"/></p></c:if>
@@ -96,7 +105,7 @@
                         data-agree="false" ${room.endVotes eq 0 ? 'disabled' : ''}>대화 계속하기</button>
             </template>
             <div id="messages" tabindex="0" aria-label="대화 메시지">
-                <c:if test="${empty chatMessages}"><p class="text-body-secondary">메시지를 보내 대화를 시작해 보세요.</p></c:if>
+                <c:if test="${empty chatMessages}"><p class="text-body-secondary" data-empty-chat>메시지를 보내 대화를 시작해 보세요.</p></c:if>
                 <c:forEach var="message" items="${chatMessages}">
                     <c:choose>
                         <c:when test="${empty message.nickname}">
@@ -106,12 +115,16 @@
                             </p>
                         </c:when>
                         <c:otherwise>
-                            <article class="chat-message ${message.mine ? 'mine' : ''}">
+                            <article class="chat-message ${message.mine ? 'mine' : ''}" data-message-sequence="${message.sequence}">
                                 <c:if test="${not message.mine}">
                                     <strong class="chat-nickname"><c:out value="${message.nickname}"/></strong>
                                 </c:if>
                                 <div class="chat-message-line">
                                     <p class="chat-bubble"><c:out value="${message.text}"/></p>
+                                    <c:if test="${not message.mine}">
+                                        <c:set var="reportSequence" value="${message.sequence}"/>
+                                        <%@ include file="message-report.jspf" %>
+                                    </c:if>
                                     <time class="chat-time"><c:out value="${message.time}"/></time>
                                 </div>
                             </article>

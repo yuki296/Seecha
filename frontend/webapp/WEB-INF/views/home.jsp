@@ -23,7 +23,9 @@
         </c:if>
         <section class="home-hero" aria-labelledby="home-title">
             <div class="home-hero-copy">
-                <p class="home-brand">시차 <span>seecha</span></p>
+                <c:url var="logoUrl" value="/assets/seecha-logo.png"/>
+                <img class="home-brand" src="<c:out value='${logoUrl}'/>" alt="시차 seecha"
+                     width="2172" height="724">
                 <h1 id="home-title">같은 상황,<br>서로 다른 시선</h1>
                 <p class="home-intro">하나의 질문에서 시작하는 익명 대화</p>
                 <div class="home-actions">

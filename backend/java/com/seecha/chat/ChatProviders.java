@@ -27,27 +27,39 @@ public final class ChatProviders {
     private static final Semaphore CHECKS = new Semaphore(4);
     private static final List<String> TOPIC_CATEGORIES =
             List.of("우정", "가족", "연애", "이웃", "일상", "공정성", "학업", "일");
-    private static final Pattern ABUSE_SEPARATORS = Pattern.compile("[\\p{Z}\\p{P}\\p{Cf}\\s]+");
     private static final Pattern LOCAL_ABUSE = Pattern.compile(
-            "씨발|씨벌|씨팔|씨바(?=$|[라야])|시팔|지랄|시발(?:놈|년)|좆|병신|개새끼|새끼야|미친(?:놈|년)|꺼져|죽여버릴");
+            "씨발|씨벌|씨팔|씨바(?=$|[라야])|지랄|시발(?:놈|년)|좆|병신|개새끼|새끼야|미친(?:놈|년)|죽여버릴"
+                    + "|(?<![\\p{L}\\p{N}])(?:시[1!]+발|[시씨]팔)(?![\\p{L}\\p{N}])");
     private static final Pattern ABUSE_SHORTHAND = Pattern.compile(
-            "(?<![\\p{L}\\p{N}])(?:시발|ㅅ[\\s\\p{P}]*ㅂ|ㅂ[\\s\\p{P}]*ㅅ|ㅈ[\\s\\p{P}]*ㄹ)(?![\\p{L}\\p{N}])");
+            "(?<![\\p{L}\\p{N}])(?:시발|ㅅ[\\s\\p{P}\\p{Cf}1]*ㅂ|ㅂ[\\s\\p{P}\\p{Cf}]*ㅅ|ㅈ[\\s\\p{P}\\p{Cf}]*ㄹ)(?![\\p{L}\\p{N}])");
+    private static final String PROFANITY_GAP = "[\\p{Z}\\p{P}\\p{Cf}\\s]*";
+    private static final Pattern SPLIT_PROFANITY = Pattern.compile(
+            "씨" + PROFANITY_GAP + "발|개" + PROFANITY_GAP + "새" + PROFANITY_GAP + "끼");
+    private static final Pattern DIRECTED_DISMISSAL = Pattern.compile(
+            "^(?:(?:너|너나)\\s+)?꺼져[.!?。…\\s]*$");
     private static final Pattern NEUTRAL_MENTION = Pattern.compile(
             "(?:(?:피해자|욕설)|(?:(?:[0-9]{1,3}|한|두|세|네|몇|여러)\\s*명의?\\s*)?"
                     + "피해자(?:가|는)?\\s*(?:발생했(?:군요|네요|어요|습니다)|생겼(?:군요|네요|어요|습니다)))"
                     + "[.!?。…]*");
+    private static final String PHONE_SEPARATOR = "[\\s.\\-]*";
     private static final Pattern CONTACT = Pattern.compile(
-            "[A-Z0-9._%+-]+@[A-Z0-9.-]+[.][A-Z]{2,}|(?<![0-9])01[016789][ -]?[0-9]{3,4}[ -]?[0-9]{4}(?![0-9])",
+            "[A-Z0-9._%+-]+@[A-Z0-9.-]+[.][A-Z]{2,}"
+                    + "|(?<![0-9])(?:01[016789]|공일공)" + PHONE_SEPARATOR
+                    + "[0-9]{3,4}" + PHONE_SEPARATOR + "[0-9]{4}(?![0-9])"
+                    + "|(?<![A-Z0-9.-])(?:https?://)?t[.]me/[A-Z0-9_+\\-]{3,}"
+                    + "|(?:카톡|카카오톡|인스타|인스타그램)\\s*(?:아이디|계정|ID)\\s*[:=]?\\s*@?[A-Z0-9_.-]{3,}",
             Pattern.CASE_INSENSITIVE);
 
     private ChatProviders() {}
 
     public static Decision moderate(String text) {
         String normalized = Normalizer.normalize(text, Normalizer.Form.NFKC);
-        String compact = ABUSE_SEPARATORS.matcher(normalized).replaceAll("");
-        // NFKC changes standalone compatibility jamo, so check shorthand on the original text.
-        if (LOCAL_ABUSE.matcher(compact).find() || ABUSE_SHORTHAND.matcher(text).find()
-                || CONTACT.matcher(normalized).find()) {
+        // 단어 사이 공백을 유지해 서로 다른 단어가 욕설 하나로 합쳐지지 않게 한다.
+        // NFKC는 호환 자모를 바꾸므로 자모 축약형은 원문에서 검사한다.
+        String visible = normalized.replaceAll("\\p{Cf}", "");
+        if (LOCAL_ABUSE.matcher(visible).find() || SPLIT_PROFANITY.matcher(visible).find()
+                || ABUSE_SHORTHAND.matcher(text).find()
+                || DIRECTED_DISMISSAL.matcher(visible.strip()).matches() || CONTACT.matcher(visible).find()) {
             return Decision.BLOCKED;
         }
         if (!configured(OPENAI_KEY)) {
@@ -327,7 +339,9 @@ public final class ChatProviders {
         var response = post("https://generativelanguage.googleapis.com/v1beta/models/" + GEMINI_MODEL + ":generateContent",
                 "x-goog-api-key", GEMINI_KEY, Duration.ofSeconds(60),
                 Map.of("contents", List.of(Map.of("parts", List.of(Map.of("text", prompt)))),
+
                         "generationConfig", Map.of("responseMimeType", "application/json", "responseJsonSchema", schema)));
+
         var parts = response.getAsJsonArray("candidates").get(0).getAsJsonObject()
                 .getAsJsonObject("content").getAsJsonArray("parts");
         StringBuilder generated = new StringBuilder();

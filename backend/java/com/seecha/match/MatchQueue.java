@@ -15,13 +15,16 @@ import java.util.UUID;
 
 public final class MatchQueue {
     public static final MatchQueue INSTANCE = new MatchQueue();
-    public static final int CAPACITY = 4;
+    public static final int CAPACITY = 5;
     private static final long WAIT_MS = Duration.ofMinutes(4).toMillis();
     private static final long ROOM_MS = Duration.ofMinutes(60).toMillis();
+    private static final long MIN_JOIN_REMAINING_MS = Duration.ofMinutes(1).toMillis();
+    private static final int MAX_SYSTEM_MESSAGES = 120;
     private static final long INACTIVE_MS = Duration.ofMinutes(2).toMillis();
     private final List<Group> groups = new ArrayList<>();
     private final Map<Long, Group> memberships = new HashMap<>();
     private long nextRevision;
+    private final Map<Long, RecentPartners> recentPartners = new HashMap<>();
     private final Map<Long, ClosedRoom> ended = new HashMap<>();
     private int topicCursor;
     private List<TopicStory> availableTopics = List.of();
@@ -49,14 +52,19 @@ public final class MatchQueue {
         }
         ended.remove(memberId);
         Group best = null;
-        double bestScore = -1;
+        double bestScore = Double.NEGATIVE_INFINITY;
+        var recent = recentPartners.get(memberId);
         for (Group group : groups) {
             if (group.members.size() >= CAPACITY
+                    || (group.startedAt != 0 && now - group.startedAt >= ROOM_MS - MIN_JOIN_REMAINING_MS)
                     || group.members.values().stream().anyMatch(member -> member.nickname.equalsIgnoreCase(nickname))) {
                 continue;
             }
             double score = group.members.values().stream()
                     .mapToInt(member -> difference(profile, member.profile)).average().orElse(0);
+            if (recent != null && group.members.keySet().stream().anyMatch(recent.members()::contains)) {
+                score -= 1;
+            }
             if (score > bestScore) {
                 best = group;
                 bestScore = score;
@@ -111,6 +119,7 @@ public final class MatchQueue {
         Group group = memberships.get(memberId);
         if (group != null) {
             String nickname = group.members.get(memberId).nickname;
+            rememberPartners(group, memberId, now);
             remove(group, memberId);
             if (group.startedAt != 0 && !group.members.isEmpty()) {
                 append(group, null, nickname + "님이 나갔어요.", now);
@@ -131,6 +140,22 @@ public final class MatchQueue {
         return new RoomVersion(group.roomKey, group.revision, group.nextMessage);
     }
 
+    public synchronized List<Message> messageDelta(long memberId, RoomVersion previous, RoomVersion current) {
+        var group = memberships.get(memberId);
+        if (group == null || group.roomKey != current.key() || group.revision != current.revision()
+                || group.nextMessage != current.nextMessage() || previous.revision() != current.revision()) return List.of();
+        long from = Math.max(previous.nextMessage(), group.members.get(memberId).visibleFrom);
+        List<Message> messages = new ArrayList<>();
+        for (int index = group.messages.size() - 1; index >= 0; index--) {
+            var message = group.messages.get(index);
+            if (message.sequence() < from) break;
+            if (message.nickname() == null || messages.size() == 40) return List.of();
+            messages.add(message);
+        }
+        java.util.Collections.reverse(messages);
+        return messages;
+    }
+
     public record RoomVersion(long key, long revision, long nextMessage) {}
 
     public synchronized Room room(long memberId, long now) {
@@ -138,7 +163,7 @@ public final class MatchQueue {
         Group group = memberships.get(memberId);
         if (group == null || group.startedAt == 0) {
             var closed = ended.get(memberId);
-            return closed == null ? null : Room.closed(closed.notice());
+            return closed == null ? null : Room.closed(closed.notice(), closed.conversationId());
         }
         // 조회 요청으로 접속 상태를 갱신하고, 이 사용자에게 보이는 범위만 응답에 담는다.
         Member member = group.members.get(memberId);
@@ -149,7 +174,7 @@ public final class MatchQueue {
             questions.add(new RevealedQuestion(index, stage.scenario(), stage.question(), stage.title(), index == group.questionIndex));
         }
         return new Room(false, group.topic.opening(), group.topic.category(), group.topic.title(), group.topic.openingTitle(), List.copyOf(questions),
-                group.questionIndex + 1, Math.max(0, (group.startedAt + ROOM_MS - now + 999) / 1000), group.revision, group.roomKey,
+                group.questionIndex + 1, Math.max(0, (group.startedAt + ROOM_MS - now + 999) / 1000), group.revision, group.roomKey, group.conversationId,
                 group.members.values().stream().map(item -> new Participant(item.nickname, item.profile)).toList(),
                 group.messages.stream().filter(message -> message.sequence() >= member.visibleFrom).toList(),
                 group.questionVotes.size(), group.questionVotes.contains(memberId),
@@ -165,7 +190,7 @@ public final class MatchQueue {
         if (group.sentRequests.getOrDefault(memberId, Set.of()).contains(requestId)) {
             return SendResult.SENT;
         }
-        if (now - group.members.get(memberId).lastMessageAt < 750 || group.messages.size() >= 4000) {
+        if (now - group.members.get(memberId).lastMessageAt < 750 || group.messages.size() - group.systemMessages >= 4000) {
             return SendResult.LIMITED;
         }
         return SendResult.NEW;
@@ -193,6 +218,9 @@ public final class MatchQueue {
             return;
         }
         // 보조 질문 공개와 조기 종료의 동의는 각각 사용자별로 기록한다.
+        Member voter = group.members.get(memberId);
+        if (now - voter.lastVoteAt < 1000) return;
+        voter.lastVoteAt = now;
         var votes = ending ? group.endVotes : group.questionVotes;
         if (!agree) {
             if (!votes.isEmpty()) {
@@ -245,19 +273,33 @@ public final class MatchQueue {
         group.questionVotes.clear();
         group.endVotes.clear();
         group.members.keySet().forEach(id -> {
+            rememberPartners(group, id, now);
             memberships.remove(id);
-            ended.put(id, new ClosedRoom(now, notice));
+            ended.put(id, new ClosedRoom(now, notice, group.conversationId));
         });
         group.members.clear();
     }
 
     private static void append(Group group, String nickname, String text, long now) {
+        if (nickname == null) {
+            if (group.systemMessages == MAX_SYSTEM_MESSAGES) {
+                for (int index = 0; index < group.messages.size(); index++) {
+                    if (group.messages.get(index).nickname() == null) {
+                        group.messages.remove(index);
+                        break;
+                    }
+                }
+            } else {
+                group.systemMessages++;
+            }
+        }
         group.messages.add(new Message(group.nextMessage++, nickname, text, now));
     }
 
     // 대기 마감, 접속 끊김, 대화 시간 만료를 서버 시간으로 처리한다.
     private void advance(long now) {
         ended.values().removeIf(room -> now - room.endedAt() >= ROOM_MS);
+        recentPartners.values().removeIf(recent -> now - recent.recordedAt() >= ROOM_MS);
         groups.removeIf(group -> {
             var expired = group.members.entrySet().stream()
                     .filter(entry -> now - entry.getValue().lastSeen >= INACTIVE_MS)
@@ -270,6 +312,7 @@ public final class MatchQueue {
                 boolean hadVote = !group.questionVotes.isEmpty() || !group.endVotes.isEmpty();
                 for (long id : expired) {
                     String nickname = group.members.get(id).nickname;
+                    rememberPartners(group, id, now);
                     remove(group, id);
                     append(group, null, nickname + "님의 연결이 끊겨 퇴장했어요.", now);
                 }
@@ -279,11 +322,19 @@ public final class MatchQueue {
                 return false;
             }
             expired.forEach(id -> remove(group, id));
-            if (group.members.size() >= 2 && now >= group.deadline) {
+            if (!availableTopics.isEmpty() && group.members.size() >= 2
+                    && (now >= group.deadline || group.members.values().stream().allMatch(member -> member.ready))) {
                 start(group, now);
             }
             return group.members.isEmpty();
         });
+    }
+
+    private void rememberPartners(Group group, long memberId, long now) {
+        if (group.startedAt == 0 || group.members.size() < 2) return;
+        var peers = new HashSet<>(group.members.keySet());
+        peers.remove(memberId);
+        recentPartners.put(memberId, new RecentPartners(now, Set.copyOf(peers)));
     }
 
     private void remove(Group group, long memberId) {
@@ -299,9 +350,9 @@ public final class MatchQueue {
         group.revision = ++nextRevision;
     }
 
-    private static Snapshot snapshot(Group group, long memberId, long now) {
+    private Snapshot snapshot(Group group, long memberId, long now) {
         if (group == null) {
-            return new Snapshot("idle", 0, 0, 0, false, 0, List.of());
+            return new Snapshot("idle", 0, 0, 0, false, 0, List.of(), !availableTopics.isEmpty());
         }
         int ready = (int) group.members.values().stream().filter(member -> member.ready).count();
         int remaining = (int) Math.max(0, (group.deadline - now + 999) / 1000);
@@ -309,7 +360,7 @@ public final class MatchQueue {
                 .map(entry -> new Readiness(entry.getValue().nickname, entry.getKey() == memberId,
                         entry.getValue().ready)).toList() : List.of();
         return new Snapshot(group.startedAt == 0 ? "waiting" : "started", group.members.size(),
-                ready, remaining, group.members.get(memberId).ready, group.revision, participants);
+                ready, remaining, group.members.get(memberId).ready, group.revision, participants, !availableTopics.isEmpty());
     }
 
     // 성장 지역·생활 단계·분야의 차이는 2점, 나이대·MBTI의 차이는 1점이다.
@@ -328,9 +379,11 @@ public final class MatchQueue {
         final Map<Long, Member> members = new LinkedHashMap<>();
         long deadline;
         long startedAt;
+        final UUID conversationId = UUID.randomUUID();
         long roomKey;
         final Map<Long, Set<UUID>> sentRequests = new HashMap<>();
         long revision;
+        int systemMessages;
         long nextMessage = 1;
         int questionIndex;
         TopicStory topic;
@@ -344,6 +397,7 @@ public final class MatchQueue {
         final Profile profile;
         final String nickname;
         long lastSeen;
+        long lastVoteAt;
         long visibleFrom;
         int firstVisibleQuestion;
         long lastMessageAt;
@@ -360,21 +414,23 @@ public final class MatchQueue {
 
     public record Message(long sequence, String nickname, String text, long sentAt) {}
 
-    private record ClosedRoom(long endedAt, String notice) {}
+    private record RecentPartners(long recordedAt, Set<Long> members) {}
+
+    private record ClosedRoom(long endedAt, String notice, UUID conversationId) {}
 
     public record Participant(String nickname, Profile profile) {}
 
     public record RevealedQuestion(int number, String scenario, String text, String title, boolean current) {}
 
     public record Room(boolean ended, String scenario, String category, String storyTitle, String openingTitle, List<RevealedQuestion> questions, int step, long remainingSeconds,
-                       long revision, long roomKey, List<Participant> participants, List<Message> messages,
+                       long revision, long roomKey, UUID conversationId, List<Participant> participants, List<Message> messages,
                        int questionVotes, boolean questionVoted, int endVotes, boolean endVoted, String nickname, String endNotice) {
-        static Room closed(String notice) {
-            return new Room(true, "", "", "", "", List.of(), 0, 0, 0, 0, List.of(), List.of(), 0, false, 0, false, "", notice);
+        static Room closed(String notice, UUID conversationId) {
+            return new Room(true, "", "", "", "", List.of(), 0, 0, 0, 0, conversationId, List.of(), List.of(), 0, false, 0, false, "", notice);
         }
     }
 
     public record Readiness(String nickname, boolean self, boolean ready) {}
     public record Snapshot(String state, int count, int readyCount, int remainingSeconds, boolean ready,
-                           long revision, List<Readiness> participants) {}
+                           long revision, List<Readiness> participants, boolean topicAvailable) {}
 }

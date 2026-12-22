@@ -1,0 +1,12 @@
+<details class="small">
+    <summary>신고</summary>
+    <form data-message-report data-sequence="${reportSequence}">
+        <select name="reason" aria-label="신고 사유" required>
+            <option value="">사유 선택</option>
+            <option value="abuse">욕설·비하</option>
+            <option value="privacy">개인정보 노출</option>
+            <option value="other">기타</option>
+        </select>
+        <button type="submit" class="btn btn-outline-dark btn-sm">제출</button>
+    </form>
+</details>
