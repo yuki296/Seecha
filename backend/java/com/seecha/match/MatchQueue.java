@@ -45,7 +45,7 @@ public final class MatchQueue {
     }
 
     // 참여 가능한 방을 비교하고, 기존 참여자와의 평균 차이 점수가 가장 높은 방을 선택한다.
-    public synchronized Snapshot join(long memberId, Profile profile, String nickname, long now) {
+    public synchronized Snapshot join(long memberId, Profile profile, String nickname, long now, Set<Long> excludedPartners) {
         Snapshot current = status(memberId, now);
         if (!current.state().equals("idle")) {
             return current;
@@ -56,6 +56,7 @@ public final class MatchQueue {
         var recent = recentPartners.get(memberId);
         for (Group group : groups) {
             if (group.members.size() >= CAPACITY
+                    || group.members.keySet().stream().anyMatch(excludedPartners::contains)
                     || (group.startedAt != 0 && now - group.startedAt >= ROOM_MS - MIN_JOIN_REMAINING_MS)
                     || group.members.values().stream().anyMatch(member -> member.nickname.equalsIgnoreCase(nickname))) {
                 continue;
@@ -205,7 +206,7 @@ public final class MatchQueue {
         Group group = memberships.get(memberId);
         Member member = group.members.get(memberId);
         member.lastMessageAt = now;
-        append(group, member.nickname, text, now);
+        append(group, memberId, member.nickname, text, now);
         group.sentRequests.computeIfAbsent(memberId, ignored -> new HashSet<>()).add(requestId);
         return SendResult.SENT;
     }
@@ -281,6 +282,10 @@ public final class MatchQueue {
     }
 
     private static void append(Group group, String nickname, String text, long now) {
+        append(group, 0, nickname, text, now);
+    }
+
+    private static void append(Group group, long senderId, String nickname, String text, long now) {
         if (nickname == null) {
             if (group.systemMessages == MAX_SYSTEM_MESSAGES) {
                 for (int index = 0; index < group.messages.size(); index++) {
@@ -293,7 +298,7 @@ public final class MatchQueue {
                 group.systemMessages++;
             }
         }
-        group.messages.add(new Message(group.nextMessage++, nickname, text, now));
+        group.messages.add(new Message(group.nextMessage++, senderId, nickname, text, now));
     }
 
     // 대기 마감, 접속 끊김, 대화 시간 만료를 서버 시간으로 처리한다.
@@ -412,7 +417,7 @@ public final class MatchQueue {
 
     public enum SendResult { NEW, SENT, LIMITED, ROOM_CHANGED }
 
-    public record Message(long sequence, String nickname, String text, long sentAt) {}
+    public record Message(long sequence, long senderId, String nickname, String text, long sentAt) {}
 
     private record RecentPartners(long recordedAt, Set<Long> members) {}
 

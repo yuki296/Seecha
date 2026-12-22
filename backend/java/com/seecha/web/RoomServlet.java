@@ -21,6 +21,7 @@ import java.util.UUID;
 @WebServlet({"/room", "/api/room/view", "/room/leave", "/api/room/send", "/api/room/report", "/api/room/question", "/api/room/end"})
 public final class RoomServlet extends HttpServlet {
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.of("Asia/Seoul"));
+    private final com.seecha.dao.ChatControlDao chatControls = new com.seecha.dao.ChatControlDao();
     private final ReportDao reports = new ReportDao();
     private final MatchQueue queue = MatchQueue.INSTANCE;
 
@@ -110,7 +111,8 @@ public final class RoomServlet extends HttpServlet {
         }
         if ("/api/room/report".equals(path)) {
             String reason = request.getParameter("reason");
-            if (reason == null || !java.util.Set.of("abuse", "privacy", "other").contains(reason)) {
+            boolean block = "block".equals(request.getParameter("operation"));
+            if (!block && (reason == null || !java.util.Set.of("abuse", "privacy", "other").contains(reason))) {
                 response.setStatus(400);
                 return;
             }
@@ -126,13 +128,20 @@ public final class RoomServlet extends HttpServlet {
                 return;
             }
             var message = room.messages().stream().filter(item -> item.sequence() == sequence
-                    && item.nickname() != null && !item.nickname().equals(room.nickname())).findFirst();
+                    && item.senderId() > 0 && item.senderId() != member).findFirst();
             if (message.isEmpty()) {
                 response.setStatus(404);
                 return;
             }
             try {
-                reports.save(member, room.conversationId(), message.get(), reason);
+                if (block) {
+                    synchronized (queue) {
+                        chatControls.block(member, message.get().senderId());
+                        queue.cancel(member, System.currentTimeMillis());
+                    }
+                } else {
+                    reports.save(member, room.conversationId(), message.get(), reason);
+                }
                 response.setStatus(204);
             } catch (java.sql.SQLException exception) {
                 log("Report database error (SQL state " + exception.getSQLState() + ")");

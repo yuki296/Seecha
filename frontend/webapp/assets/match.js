@@ -83,6 +83,11 @@ async function update(action = "status") {
             location.assign(page.dataset.login);
             return;
         }
+        if (response.status === 403 && action === "join") {
+            error.textContent = "현재 채팅 이용이 제한되어 있어요.";
+            error.hidden = false;
+            return;
+        }
         if (response.status === 422) {
             location.assign(page.dataset.profile);
             return;

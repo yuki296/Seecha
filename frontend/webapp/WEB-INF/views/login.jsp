@@ -38,8 +38,6 @@
         </div>
         <button class="btn btn-dark w-100">로그인</button>
     </form>
-    <c:url var="findIdUrl" value="/auth/find-id"/>
-    <a class="d-inline-block mt-3" href="<c:out value='${findIdUrl}'/>">아이디 찾기</a>
     <p class="mt-4">처음 이용하시나요? <a href="<c:out value='${registerUrl}'/>">회원가입</a></p>
 </main>
 </body>

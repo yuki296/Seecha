@@ -391,6 +391,10 @@ async function submit(action, data) {
         }
         accepted = true;
         if (action === "report") {
+            if (data.operation === "block") {
+                location.assign(room.dataset.match);
+                return;
+            }
             panelBody.querySelector("[data-message-report]")?.reset();
             showError("신고가 접수됐어요.");
             return;
@@ -423,7 +427,10 @@ room.addEventListener("submit", event => {
     event.preventDefault();
     const roomKey = document.getElementById("room-state")?.dataset.roomKey;
     if (!roomKey) return;
-    submit("report", {roomKey, sequence: report.elements.sequence.value, reason: report.elements.reason.value});
+    const sequence = report.elements.sequence;
+    if (!sequence.reportValidity()) return;
+    submit("report", {roomKey, sequence: sequence.value, reason: report.elements.reason.value,
+        operation: event.submitter?.value ?? "report"});
 });
 room.addEventListener("click", event => {
     const step = event.target.closest("button[data-story-move]");

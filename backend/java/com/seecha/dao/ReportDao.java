@@ -13,14 +13,13 @@ public final class ReportDao {
     public void save(long memberId, UUID conversation, Message message, String reason) throws SQLException {
         try (var connection = database.connect(); var statement = connection.prepareStatement("""
                 INSERT INTO chat_reports (reporter_id, conversation_id, message_sequence, sender_nickname, message_text, reason)
-                VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE report_id = report_id
+                VALUES (?, ?, ?, ?, '', ?) ON DUPLICATE KEY UPDATE report_id = report_id
                 """)) {
             statement.setLong(1, memberId);
             statement.setString(2, conversation.toString());
             statement.setLong(3, message.sequence());
             statement.setString(4, message.nickname());
-            statement.setString(5, message.text());
-            statement.setString(6, reason);
+            statement.setString(5, reason);
             statement.executeUpdate();
         }
     }
@@ -29,12 +28,12 @@ public final class ReportDao {
         var reports = new ArrayList<Map<String, Object>>();
         try (var connection = database.connect();
              var statement = connection.prepareStatement("""
-                 SELECT report_id, sender_nickname, message_text, reason, status
+                 SELECT report_id, sender_nickname, reason, status
                  FROM chat_reports ORDER BY (status = 'open') DESC, report_id DESC LIMIT 100
                  """);
              var rows = statement.executeQuery()) {
             while (rows.next()) reports.add(Map.of("id", rows.getLong(1), "nickname", rows.getString(2),
-                    "message", rows.getString(3), "reason", rows.getString(4), "status", rows.getString(5)));
+                    "reason", rows.getString(3), "status", rows.getString(4)));
         }
         return reports;
     }

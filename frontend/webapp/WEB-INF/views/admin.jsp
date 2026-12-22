@@ -32,7 +32,7 @@
             <div class="table-responsive">
                 <table class="table align-middle">
                     <caption>최근 가입순 최대 100명</caption>
-                    <thead><tr><th scope="col">아이디</th><th scope="col">닉네임</th><th scope="col">가입일</th><th scope="col">권한</th></tr></thead>
+                    <thead><tr><th scope="col">아이디</th><th scope="col">닉네임</th><th scope="col">가입일</th><th scope="col">권한</th><th scope="col">채팅 이용</th></tr></thead>
                     <tbody>
                         <c:forEach var="member" items="${members}">
                             <tr>
@@ -40,6 +40,17 @@
                                 <td><c:out value="${member.nickname()}"/></td>
                                 <td><c:out value="${member.joinedOn()}"/></td>
                                 <td><c:out value="${member.admin() ? '관리자' : '회원'}"/></td>
+                                <td>
+                                    <c:if test="${not member.admin()}">
+                                        <form method="post" action="<c:out value='${adminUrl}'/>">
+                                            <input type="hidden" name="token" value="<c:out value='${sessionScope.accountFormToken}'/>">
+                                            <input type="hidden" name="id" value="${member.id()}">
+                                            <button class="btn btn-outline-dark btn-sm" name="action" value="${member.suspended() ? 'restore-chat' : 'suspend-chat'}">
+                                                <c:out value="${member.suspended() ? '정지 해제' : '채팅 정지'}"/>
+                                            </button>
+                                        </form>
+                                    </c:if>
+                                </td>
                             </tr>
                         </c:forEach>
                     </tbody>
@@ -96,7 +107,7 @@
         <article class="border rounded p-3 mb-2">
             <strong><c:out value="${report.nickname}"/></strong>
             <span><c:out value="${report.reason eq 'abuse' ? '욕설·비하' : report.reason eq 'privacy' ? '개인정보 노출' : '기타'}"/></span>
-            <p class="my-2"><c:out value="${report.message}"/></p>
+            <p class="small my-2">신고 시 선택한 사유만 보관하며 메시지 원문은 저장하지 않아요.</p>
             <form class="d-flex gap-2" method="post" action="<c:out value='${adminUrl}'/>">
                 <input type="hidden" name="token" value="<c:out value='${sessionScope.accountFormToken}'/>">
                 <input type="hidden" name="id" value="${report.id}">

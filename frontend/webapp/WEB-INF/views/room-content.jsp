@@ -43,7 +43,9 @@
                         <option value="privacy">개인정보 노출</option>
                         <option value="other">기타</option>
                     </select>
-                    <button type="submit" class="btn btn-dark">신고 제출</button>
+                    <button type="submit" class="btn btn-dark" value="report">신고 제출</button>
+                    <button type="submit" class="btn btn-outline-dark" value="block" formnovalidate>보낸 사람 차단</button>
+                    <p class="small mt-2 mb-0">신고에는 사유와 처리 상태가 남아요. 차단하면 지금 방에서 나가고 이후 서로 같은 방에 매칭되지 않아요.</p>
                 </form>
             </template>
             <template data-content="topic">

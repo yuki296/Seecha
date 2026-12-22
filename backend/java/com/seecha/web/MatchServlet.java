@@ -22,6 +22,8 @@ public final class MatchServlet extends HttpServlet {
     private final ProfileDao profiles = new ProfileDao();
     private final MatchQueue queue = MatchQueue.INSTANCE;
 
+    private final com.seecha.dao.ChatControlDao chatControls = new com.seecha.dao.ChatControlDao();
+
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
@@ -77,7 +79,16 @@ public final class MatchServlet extends HttpServlet {
                         response.sendError(409);
                         return;
                     }
-                    json(response, queue.join(memberId, profile, nickname, System.currentTimeMillis()));
+                    MatchQueue.Snapshot result;
+                    synchronized (queue) {
+                        if (chatControls.suspended(memberId)) {
+                            response.setStatus(403);
+                            return;
+                        }
+                        result = queue.join(memberId, profile, nickname, System.currentTimeMillis(),
+                                chatControls.excludedPartners(memberId));
+                    }
+                    json(response, result);
                 } catch (SQLException exception) {
                     log("Match profile lookup failed", exception);
                     response.sendError(503);

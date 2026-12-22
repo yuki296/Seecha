@@ -79,16 +79,6 @@ def wait_frame(f,wanted):
     raise AssertionError(wanted)
 clients=[Client() for _ in range(7)]
 for i,c in enumerate(clients): c.register(i)
-finder = Client()
-status, html = finder.request('/auth/find-id')
-assert status == 200 and '아이디 찾기' in html
-recovery_token = attr(html, 'name="token" value')
-recovery = {'token': recovery_token, 'nickname': f'시험{suffix}0'}
-status, html = finder.request('/auth/find-id', {**recovery, 'password': 'LocalOnly123!'})
-assert status == 200 and f'smoke{suffix}0' in html
-assert finder.request('/api/room/view')[0] == 401
-status, html = finder.request('/auth/find-id', {**recovery, 'password': 'WrongPass123!'})
-assert status == 401 and f'smoke{suffix}0' not in html
 assert Client().request('/api/room/view')[0]==401
 assert clients[0].request('/admin')[0]==403
 for c in clients[:4]: state=c.match('join')
@@ -161,4 +151,20 @@ assert status==200 and '첫 단계' in comparison and '마지막 단계' in comp
 assert 'first reflection' in comparison and 'last reflection' in comparison
 assert conv in a.request('/perspectives')[1]
 assert a.request('/api/room/view')[1].find('another hello') == -1
+assert Client().request('/auth/find-id')[0] == 404
+for participant in clients[5:]:
+    assert participant.request('/room/leave', {'token': participant.token})[0] == 303
+for participant in (a, b):
+    state = participant.match('join')
+for participant in (a, b):
+    participant.match('ready', ready='true', revision=state['revision'])
+time.sleep(1)
+key = attr(a.room(), 'data-room-key')
+assert a.request('/api/room/send', {'token': a.token, 'roomKey': key,
+        'requestId': str(uuid.uuid4()), 'message': 'block test message'})[0] == 204
+sequence = re.findall(r'data-message-sequence="(\d+)"', b.room())[-1]
+assert b.request('/api/room/report', {'token': b.token, 'roomKey': key,
+        'sequence': sequence, 'operation': 'block'})[0] == 204
+assert b.match('join')['count'] == 1
+assert json.loads(a.request('/api/match/status')[1])['count'] == 1
 print('PASS: four participants, ordered WebSocket messages, reconnect, separate rooms, late join privacy, four stages, notes CRUD/ownership/comparison, report and non-admin denial')

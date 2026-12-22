@@ -16,6 +16,7 @@ import java.util.Set;
 public final class AdminServlet extends HttpServlet {
     private final MemberDao members = new MemberDao();
     private final TopicDao topics = new TopicDao();
+    private final com.seecha.dao.ChatControlDao chatControls = new com.seecha.dao.ChatControlDao();
     private final ReportDao reports = new ReportDao();
 
     @Override
@@ -64,6 +65,16 @@ public final class AdminServlet extends HttpServlet {
                 case "enable", "disable" -> {
                     topics.setEnabled(value, item, action.equals("enable"));
                     ChatLifecycle.applyStoredTopics();
+                }
+                case "suspend-chat", "restore-chat" -> {
+                    boolean suspended = action.equals("suspend-chat");
+                    var queue = com.seecha.match.MatchQueue.INSTANCE;
+                    synchronized (queue) {
+                        if (!members.isAdmin(item)) {
+                            chatControls.setSuspended(item, suspended);
+                            if (suspended) queue.cancel(item, System.currentTimeMillis());
+                        }
+                    }
                 }
                 case "report" -> {
                     if (!Set.of("open", "reviewed", "dismissed").contains(value)) throw new IllegalArgumentException();

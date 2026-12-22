@@ -69,16 +69,9 @@ public final class MemberDao {
     }
 
     public Account findByUsername(String username) throws SQLException {
-        return findAccount("SELECT member_id, username, password_hash FROM members WHERE username = ?", username);
-    }
-
-    public Account findByNickname(String nickname) throws SQLException {
-        return findAccount("SELECT member_id, username, password_hash FROM members WHERE nickname = ?", nickname);
-    }
-
-    private Account findAccount(String sql, String value) throws SQLException {
+        String sql = "SELECT member_id, username, password_hash FROM members WHERE username = ?";
         try (var connection = connect(); var statement = connection.prepareStatement(sql)) {
-            statement.setString(1, value);
+            statement.setString(1, username);
             try (var rows = statement.executeQuery()) {
                 return rows.next() ? new Account(rows.getLong(1), rows.getString(2), rows.getString(3)) : null;
             }
@@ -89,23 +82,24 @@ public final class MemberDao {
         var members = new java.util.ArrayList<MemberSummary>();
         try (var connection = connect();
              var statement = connection.prepareStatement("""
-                 SELECT username, nickname, is_admin, created_at FROM members
+                 SELECT username, nickname, is_admin, created_at, members.member_id, COALESCE(s.active, FALSE)
+                 FROM members LEFT JOIN chat_suspensions s ON s.member_id = members.member_id
                  WHERE LOCATE(?, CONCAT_WS(' ', username, nickname)) > 0 OR ? = ''
-                 ORDER BY member_id DESC LIMIT 100
+                 ORDER BY members.member_id DESC LIMIT 100
                  """)) {
             statement.setString(1, keyword);
             statement.setString(2, keyword);
             try (var rows = statement.executeQuery()) {
                 while (rows.next()) {
                     members.add(new MemberSummary(rows.getString(1), rows.getString(2),
-                            rows.getBoolean(3), rows.getTimestamp(4).toLocalDateTime().toLocalDate().toString()));
+                            rows.getBoolean(3), rows.getTimestamp(4).toLocalDateTime().toLocalDate().toString(), rows.getLong(5), rows.getBoolean(6)));
                 }
             }
         }
         return members;
     }
 
-    public record MemberSummary(String username, String nickname, boolean admin, String joinedOn) {}
+    public record MemberSummary(String username, String nickname, boolean admin, String joinedOn, long id, boolean suspended) {}
 
     public boolean isAdmin(long memberId) throws SQLException {
         try (var connection = connect();
