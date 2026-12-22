@@ -28,7 +28,7 @@ public final class ChatProviders {
     private static final List<String> TOPIC_CATEGORIES =
             List.of("우정", "가족", "연애", "이웃", "일상", "공정성", "학업", "일");
     private static final Pattern LOCAL_ABUSE = Pattern.compile(
-            "씨발|씨벌|씨팔|씨바(?=$|[라야])|지랄|시발(?:놈|년)|좆|병신|개새끼|새끼야|미친(?:놈|년)|죽여버릴"
+            "씨발|씨벌|씨팔|씨바(?=$|[라야])|지랄|시발(?:놈|년|아|이야|이라고|이라니|임)|좆|병신|개새끼|새끼야|미친(?:놈|년)|죽여버릴"
                     + "|(?<![\\p{L}\\p{N}])(?:시[1!]+발|[시씨]팔)(?![\\p{L}\\p{N}])");
     private static final Pattern ABUSE_SHORTHAND = Pattern.compile(
             "(?<![\\p{L}\\p{N}])(?:시발|ㅅ[\\s\\p{P}\\p{Cf}1]*ㅂ|ㅂ[\\s\\p{P}\\p{Cf}]*ㅅ|ㅈ[\\s\\p{P}\\p{Cf}]*ㄹ)(?![\\p{L}\\p{N}])");

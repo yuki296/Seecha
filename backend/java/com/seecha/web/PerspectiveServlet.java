@@ -22,6 +22,16 @@ public final class PerspectiveServlet extends HttpServlet {
     }
 
     @Override
+    protected void doHead(HttpServletRequest request, HttpServletResponse response) {
+        var login = request.getSession(false);
+        long memberId = (Long) login.getAttribute("memberId");
+        var room = MatchQueue.INSTANCE.room(memberId, System.currentTimeMillis());
+        boolean active = room != null && !room.ended()
+                && room.conversationId().toString().equals(request.getParameter("conversation"));
+        response.setStatus(active ? 204 : 404);
+    }
+
+    @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
         request.setCharacterEncoding(StandardCharsets.UTF_8.name());
@@ -102,6 +112,7 @@ public final class PerspectiveServlet extends HttpServlet {
             own.forEach((step, note) -> displayNotes.put(step.toString(), note));
             request.setAttribute("ownNotes", displayNotes);
             request.setAttribute("currentStep", currentStep);
+            request.setAttribute("returnToRoom", current);
             request.setAttribute("conversation", conversation.toString());
             request.getRequestDispatcher("/WEB-INF/views/perspectives.jsp").forward(request, response);
         } catch (SQLException exception) {

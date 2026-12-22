@@ -3,6 +3,7 @@
 <!doctype html>
 <html lang="ko">
 <head>
+    <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>내 관점 기록 | 시차</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
@@ -11,9 +12,17 @@
 </head>
 <body>
 <main class="container page-card" style="max-width: 720px">
-    <h1 class="h3">내 관점 기록</h1>
-    <p>나만 볼 수 있는 기록이에요. 생각이 그대로여도 괜찮아요.</p>
     <c:url var="notesUrl" value="/perspectives"/>
+    <c:url var="backUrl" value="${returnToRoom ? '/room' : historyView ? '/mypage' : '/perspectives'}"/>
+    <a class="text-dark" href="<c:out value='${backUrl}'/>">← <c:out value="${returnToRoom ? '채팅방으로 돌아가기' : historyView ? '내 프로필' : '기록 목록'}"/></a>
+    <header class="profile-card-heading mt-3 mb-4">
+        <h1>내 관점 기록</h1>
+        <p class="mt-2 mb-0">나만 볼 수 있는 기록이에요. 생각이 그대로여도 괜찮아요.</p>
+    </header>
+    <c:if test="${currentStep gt 0}">
+        <c:url var="presenceScript" value="/assets/perspectives.js"/>
+        <script defer src="<c:out value='${presenceScript}'/>"></script>
+    </c:if>
     <c:if test="${historyView}">
         <c:if test="${empty history}"><p>아직 저장한 기록이 없어요.</p></c:if>
         <ul>
@@ -35,7 +44,7 @@
     </c:if>
     <c:forEach var="step" begin="1" end="4">
         <c:if test="${step eq currentStep or not empty ownNotes[step.toString()]}">
-            <form class="border rounded p-3 mb-3" method="post" action="<c:out value='${notesUrl}'/>">
+            <form class="perspective-entry mb-3" method="post" action="<c:out value='${notesUrl}'/>">
                 <input type="hidden" name="token" value="<c:out value='${sessionScope.accountFormToken}'/>">
                 <input type="hidden" name="conversation" value="<c:out value='${conversation}'/>">
                 <input type="hidden" name="step" value="${step}">

@@ -481,3 +481,14 @@ body {
     margin: 0;
     overflow-wrap: anywhere;
 }
+
+.perspective-entry {
+    padding: 1rem 1.15rem;
+    border: 1px solid var(--seecha-line);
+    border-radius: 1rem;
+    background: #faf6fd;
+}
+
+.perspective-entry .form-label {
+    font-weight: 650;
+}

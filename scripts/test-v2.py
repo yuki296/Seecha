@@ -1,3 +1,4 @@
+from html import unescape
 from urllib.request import build_opener, HTTPCookieProcessor, HTTPRedirectHandler, Request
 from urllib.parse import urlencode
 from urllib.error import HTTPError
@@ -93,8 +94,18 @@ for message in ('hello', 'another hello'):
     frame_data=json.loads(frame(fb))
     assert frame_data['type']=='messages' and frame_data['messages'][0]['text']==message
     time.sleep(.8)
+assert '신고 사유' in unescape(b.room())
+send(sa, {'roomKey': key, 'requestId': (blocked_id := str(uuid.uuid4())), 'message': '시발'})
+wait_frame(fa, 'ack:' + blocked_id + ':422')
+assert '시발' not in unescape(b.room())
+assert a.request('/api/room/send', {'token': a.token, 'roomKey': key,
+        'requestId': str(uuid.uuid4()), 'message': '시발이라고'})[0] == 422
 c=clients[4]
-assert c.match('join')['count']==5
+assert c.match('join')['count']==1
+c.match('cancel')
+assert clients[3].request('/room/leave', {'token': clients[3].token})[0] == 303
+assert c.match('join')['count']==4
+active = [*clients[:3], c]
 assert 'another hello' not in c.room()
 for d in clients[5:]: state=d.match('join')
 for d in clients[5:]: d.match('ready',ready='true',revision=state['revision'])
@@ -110,6 +121,7 @@ conv=re.search(r'conversation=([0-9a-f-]{36})',room)[1]
 path='/perspectives?conversation='+conv
 status,html=a.request(path)
 assert status==200,(status,html[:150])
+assert '채팅방으로 돌아가기' in html
 p_token=attr(html,'name="token" value')
 params={'conversation':conv,'step':'1','token':p_token}
 assert a.request('/perspectives',{**params,'action':'save','note':'private test note'})[0]==303
@@ -123,17 +135,17 @@ assert 'private edited note' not in a.request(path)[1]
 assert a.request('/perspectives',{**params,'action':'save','note':'first reflection'})[0]==303
 for step in range(2, 5):
     rev=attr(a.room(),'data-revision')
-    for c in clients[:5]:
+    for c in active:
         assert c.request('/api/room/question',{'token':c.token,'revision':rev,'agree':'true'})[0]==204
     assert f'data-step="{step}"' in a.room()
     time.sleep(1.05)
 assert a.request('/perspectives',{**params,'step':'4','action':'save','note':'last reflection'})[0]==303
 rev=attr(a.room(),'data-revision')
-for c in clients[:5]:
+for c in active:
     assert c.request('/api/room/end',{'token':c.token,'revision':rev,'agree':'true'})[0]==204
 status, comparison=a.request(path)
 assert status==200 and '첫 단계' in comparison and '마지막 단계' in comparison
 assert 'first reflection' in comparison and 'last reflection' in comparison
 assert conv in a.request('/perspectives')[1]
 assert a.request('/api/room/view')[1].find('another hello') == -1
-print('PASS: five participants, ordered WebSocket messages, reconnect, separate rooms, late join privacy, four stages, notes CRUD/ownership/comparison, report and non-admin denial')
+print('PASS: four participants, ordered WebSocket messages, reconnect, separate rooms, late join privacy, four stages, notes CRUD/ownership/comparison, report and non-admin denial')

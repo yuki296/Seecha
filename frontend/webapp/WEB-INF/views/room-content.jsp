@@ -28,7 +28,7 @@
                 <span class="question-notice-preview"><c:out value="${room.mainQuestion}"/></span>
                 <span aria-hidden="true">›</span>
             </button>
-            <a class="small" href="<c:out value='${perspectivesUrl}'/>" target="_blank" rel="noopener">내 관점 기록</a>
+            <a class="small" href="<c:out value='${perspectivesUrl}'/>">내 관점 기록</a>
             <template data-report-template>
                 <c:set var="reportSequence" value=""/>
                 <%@ include file="message-report.jspf" %>
