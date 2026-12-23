@@ -166,5 +166,9 @@ sequence = re.findall(r'data-message-sequence="(\d+)"', b.room())[-1]
 assert b.request('/api/room/report', {'token': b.token, 'roomKey': key,
         'sequence': sequence, 'operation': 'block'})[0] == 204
 assert b.match('join')['count'] == 1
-assert json.loads(a.request('/api/match/status')[1])['count'] == 1
+closed = a.room()
+assert '참여자가 한 명만 남아 대화가 종료됐어요.' in closed
+assert 'block test message' not in closed
+assert json.loads(a.request('/api/match/status')[1])['state'] == 'idle'
+assert a.match('join')['count'] == 1
 print('PASS: four participants, ordered WebSocket messages, reconnect, separate rooms, late join privacy, four stages, notes CRUD/ownership/comparison, report and non-admin denial')

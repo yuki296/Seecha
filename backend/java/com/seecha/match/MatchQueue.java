@@ -19,6 +19,7 @@ public final class MatchQueue {
     private static final long WAIT_MS = Duration.ofMinutes(4).toMillis();
     private static final long ROOM_MS = Duration.ofMinutes(60).toMillis();
     private static final long MIN_JOIN_REMAINING_MS = Duration.ofMinutes(1).toMillis();
+    private static final String ONE_PARTICIPANT_NOTICE = "참여자가 한 명만 남아 대화가 종료됐어요.";
     private static final int MAX_SYSTEM_MESSAGES = 120;
     private static final long INACTIVE_MS = Duration.ofMinutes(2).toMillis();
     private final List<Group> groups = new ArrayList<>();
@@ -122,12 +123,13 @@ public final class MatchQueue {
             String nickname = group.members.get(memberId).nickname;
             rememberPartners(group, memberId, now);
             remove(group, memberId);
-            if (group.startedAt != 0 && !group.members.isEmpty()) {
-                append(group, null, nickname + "님이 나갔어요.", now);
-            }
             if (group.members.isEmpty()) {
                 finish(group, now);
                 groups.remove(group);
+            } else if (closeIfAlone(group, now)) {
+                groups.remove(group);
+            } else if (group.startedAt != 0) {
+                append(group, null, nickname + "님이 나갔어요.", now);
             }
         }
         return snapshot(null, memberId, now);
@@ -264,6 +266,12 @@ public final class MatchQueue {
         topicCursor = (topicCursor + 1) % availableTopics.size();
     }
 
+    private boolean closeIfAlone(Group group, long now) {
+        if (group.startedAt == 0 || group.members.size() != 1) return false;
+        finish(group, now, ONE_PARTICIPANT_NOTICE);
+        return true;
+    }
+
     private void finish(Group group, long now) {
         finish(group, now, "");
     }
@@ -321,6 +329,7 @@ public final class MatchQueue {
                     remove(group, id);
                     append(group, null, nickname + "님의 연결이 끊겨 퇴장했어요.", now);
                 }
+                if (closeIfAlone(group, now)) return true;
                 if (!expired.isEmpty() && hadVote) {
                     append(group, null, "참여자가 바뀌어 진행 중이던 투표가 취소됐어요.", now);
                 }
